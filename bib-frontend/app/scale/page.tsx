@@ -344,6 +344,7 @@ function buildQueueFilters(input: {
 function contentFiltersFromQueueFilters(filters: QueueFilters, status?: string) {
   return {
     status,
+    exclude_templates: true,
     site_id: filters.site_id,
     service_id: filters.service_id,
     city: filters.city,

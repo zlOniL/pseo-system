@@ -4,8 +4,9 @@ import {
   IsInt,
   Min,
   IsUUID,
+  IsBoolean,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 
 export class ListContentsDto {
   @IsOptional()
@@ -39,6 +40,11 @@ export class ListContentsDto {
   @IsOptional()
   @IsString()
   to?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => value === 'true')
+  @IsBoolean()
+  exclude_templates?: boolean;
 
   @IsOptional()
   @Type(() => Number)

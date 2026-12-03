@@ -53,6 +53,7 @@ export interface Content {
   ai_cache_savings_usd?: number | null;
   ai_cache_hit_rate?: number | null;
   ai_call_count?: number | null;
+  is_template: boolean;
 }
 
 export interface SaveContentOptions {
@@ -67,6 +68,7 @@ export interface SaveContentOptions {
     | 'failed'
     | 'rolled_back';
   external_page_url?: string | null;
+  isTemplate?: boolean;
 }
 
 export interface UpdateContentOptions extends SaveContentOptions {
@@ -94,7 +96,7 @@ export class ContentsService {
   constructor(private readonly supabase: SupabaseService) {}
 
   private buildCacheKey(dto: ListContentsDto): string {
-    return `${dto.site_id ?? ''}|${dto.status ?? ''}|${dto.service ?? ''}|${dto.service_id ?? ''}|${dto.city ?? ''}|${dto.cities ?? ''}|${dto.from ?? ''}|${dto.to ?? ''}|${dto.limit ?? DEFAULT_LIMIT}`;
+    return `${dto.site_id ?? ''}|${dto.status ?? ''}|${dto.service ?? ''}|${dto.service_id ?? ''}|${dto.city ?? ''}|${dto.cities ?? ''}|${dto.from ?? ''}|${dto.to ?? ''}|${dto.exclude_templates ?? false}|${dto.limit ?? DEFAULT_LIMIT}`;
   }
 
   private async countFiltered(dto: ListContentsDto): Promise<number> {
@@ -103,6 +105,7 @@ export class ContentsService {
       .from('contents')
       .select('id', { count: 'exact', head: true });
     query = this.applyStatusFilter(query, dto.status);
+    query = this.applyTemplateFilter(query, dto.exclude_templates);
     if (dto.service) query = query.eq('service', dto.service);
     if (dto.service_id) query = query.eq('service_id', dto.service_id);
     if (dto.city) query = query.ilike('city', `%${dto.city}%`);
@@ -128,6 +131,10 @@ export class ContentsService {
         ? (query as any).in('status', statuses)
         : (query as any).eq('status', statuses[0])
     ) as T;
+  }
+
+  private applyTemplateFilter<T>(query: T, excludeTemplates?: boolean): T {
+    return excludeTemplates ? (query as any).eq('is_template', false) : query;
   }
 
   private invalidateCache(): void {
@@ -180,6 +187,9 @@ export class ContentsService {
         }),
         ...(options.external_page_url !== undefined && {
           external_page_url: options.external_page_url,
+        }),
+        ...(options.isTemplate !== undefined && {
+          is_template: options.isTemplate,
         }),
       })
       .select()
@@ -339,6 +349,7 @@ export class ContentsService {
       .order('created_at', { ascending: false });
 
     query = this.applyStatusFilter(query, dto.status);
+    query = this.applyTemplateFilter(query, dto.exclude_templates);
     if (dto.service) query = query.eq('service', dto.service);
     if (dto.service_id) query = query.eq('service_id', dto.service_id);
     if (dto.city) query = query.ilike('city', `%${dto.city}%`);

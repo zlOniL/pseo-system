@@ -63,6 +63,7 @@ export default function ContentsClient({ services, siteId }: ContentsClientProps
         service: service || undefined,
         city: city || undefined,
         site_id: siteId,
+        exclude_templates: true,
         page,
         limit,
       })

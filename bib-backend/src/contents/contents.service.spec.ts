@@ -7,6 +7,7 @@ function queryBuilder(result: unknown) {
     is: jest.fn().mockReturnThis(),
     in: jest.fn().mockReturnThis(),
     ilike: jest.fn().mockReturnThis(),
+    range: jest.fn().mockReturnThis(),
     order: jest.fn().mockReturnThis(),
     limit: jest.fn().mockReturnThis(),
     delete: jest.fn().mockReturnThis(),
@@ -21,6 +22,25 @@ function queryBuilder(result: unknown) {
 }
 
 describe('ContentsService main page lookup', () => {
+  it('excludes template records when requested', async () => {
+    const countQuery = queryBuilder({ count: 1, error: null });
+    const listQuery = queryBuilder({ data: [{ id: 'page-1' }], error: null });
+    const client = {
+      from: jest
+        .fn()
+        .mockReturnValueOnce(countQuery)
+        .mockReturnValueOnce(listQuery),
+    };
+    const service = new ContentsService({
+      getClient: jest.fn().mockReturnValue(client),
+    } as never);
+
+    await service.findAll({ exclude_templates: true });
+
+    expect(countQuery.eq).toHaveBeenCalledWith('is_template', false);
+    expect(listQuery.eq).toHaveBeenCalledWith('is_template', false);
+  });
+
   it('splits large ID lookups into URL-safe batches', async () => {
     const ids = Array.from({ length: 26 }, (_, index) => `content-${index}`);
     const firstQuery = queryBuilder({ data: [{ id: ids[0] }], error: null });

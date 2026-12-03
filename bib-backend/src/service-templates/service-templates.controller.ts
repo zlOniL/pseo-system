@@ -419,6 +419,7 @@ export class ServiceTemplatesController {
       validationResult,
       metaDescription,
       'ai',
+      { isTemplate: !isMainPage },
     );
     await this.persistHtmlSections(content.id, finalHtml);
 
@@ -553,6 +554,7 @@ export class ServiceTemplatesController {
       validationResult,
       generated.generated.page.seo_description,
       'ai',
+      { isTemplate: !isMainPage },
     );
     await this.persistJsonSections(content.id, generated.sections);
     this.logger.log(
@@ -690,6 +692,7 @@ export class ServiceTemplatesController {
         render_mode: 'full_document',
         deployment_status: 'not_deployed',
         external_page_url: composed.externalUrl,
+        isTemplate: !isMainPage,
       },
     );
     await this.persistHtmlSections(content.id, composed.html);

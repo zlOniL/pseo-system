@@ -138,6 +138,7 @@ export const api = {
     site_id?: string;
     from?: string;
     to?: string;
+    exclude_templates?: boolean;
   }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
@@ -148,6 +149,7 @@ export const api = {
     if (params?.site_id) qs.set('site_id', params.site_id);
     if (params?.from) qs.set('from', params.from);
     if (params?.to) qs.set('to', params.to);
+    if (params?.exclude_templates) qs.set('exclude_templates', 'true');
     if (params?.page && params.page > 1) qs.set('page', String(params.page));
     if (params?.limit) qs.set('limit', String(params.limit));
     const q = qs.toString();
