@@ -13,13 +13,15 @@ test('defaults to a safe dry-run and parses explicit apply options', () => {
   assert.deepEqual(parseArgs([]), {
     apply: false,
     concurrency: 4,
+    pageConcurrency: 4,
     contentId: null,
     limit: null,
     help: false,
   });
-  assert.deepEqual(parseArgs(['--apply', '--limit=2', '--concurrency=3']), {
+  assert.deepEqual(parseArgs(['--apply', '--limit=2', '--concurrency=3', '--page-concurrency=2']), {
     apply: true,
     concurrency: 3,
+    pageConcurrency: 2,
     contentId: null,
     limit: 2,
     help: false,

@@ -13,6 +13,7 @@ function parseArgs(argv) {
   const options = {
     apply: false,
     concurrency: 4,
+    pageConcurrency: 4,
     contentId: null,
     limit: null,
     help: false,
@@ -24,6 +25,11 @@ function parseArgs(argv) {
     else if (argument === '--help' || argument === '-h') options.help = true;
     else if (argument.startsWith('--concurrency=')) {
       options.concurrency = positiveInteger(argument.split('=')[1], 'concurrency');
+    } else if (argument.startsWith('--page-concurrency=')) {
+      options.pageConcurrency = positiveInteger(
+        argument.split('=')[1],
+        'page-concurrency',
+      );
     } else if (argument.startsWith('--content-id=')) {
       options.contentId = argument.slice('--content-id='.length).trim() || null;
       if (!options.contentId) throw new Error('--content-id requer um UUID.');
@@ -54,6 +60,7 @@ Opções:
   --content-id=<uuid>  Processa apenas uma página
   --limit=<n>          Limita a quantidade de páginas
   --concurrency=<n>    Consultas simultâneas ao OpenRouter (padrão: 4)
+  --page-concurrency=<n> Páginas processadas simultaneamente (padrão: 4)
   --apply              Atualiza Supabase; sem esta opção nada é alterado
   --dry-run            Apenas relata o que seria atualizado (padrão)`;
 }
@@ -273,9 +280,31 @@ async function main() {
     `${options.apply ? '[APPLY]' : '[DRY-RUN]'} ${contents.length} página(s) IA com telemetria encontrada(s).`,
   );
 
-  for (const content of contents) {
-    try {
-      const result = await backfillContent(supabase, content, options, openRouterKey);
+  for (let offset = 0; offset < contents.length; offset += options.pageConcurrency) {
+    const batch = contents.slice(offset, offset + options.pageConcurrency);
+    const results = await Promise.all(
+      batch.map(async (content) => {
+        try {
+          return {
+            content,
+            result: await backfillContent(supabase, content, options, openRouterKey),
+          };
+        } catch (error) {
+          if (error instanceof FatalLookupError) throw error;
+          return { content, error };
+        }
+      }),
+    );
+
+    for (const item of results) {
+      if (item.error) {
+        stats.failed += 1;
+        console.error(
+          `[ERROR] ${label(item.content)} — ${compact(item.error.message || String(item.error))}`,
+        );
+        continue;
+      }
+      const { content, result } = item;
       stats.requests += result.requests;
       if (result.status === 'skipped') {
         stats.skipped += 1;
@@ -290,10 +319,6 @@ async function main() {
         `[${result.status === 'updated' ? 'OK' : 'READY'}] ${label(content)} — ` +
           `${result.requests} chamada(s), ${usd(result.oldCost)} -> ${usd(result.totalCost)}`,
       );
-    } catch (error) {
-      if (error instanceof FatalLookupError) throw error;
-      stats.failed += 1;
-      console.error(`[ERROR] ${label(content)} — ${compact(error.message || String(error))}`);
     }
   }
 
