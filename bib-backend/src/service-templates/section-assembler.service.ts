@@ -13,6 +13,7 @@ import { LocalityLinksService } from '../cities/locality-links.service';
 import { SitesService } from '../sites/sites.service';
 import { WhitelabelContentService } from '../integrations/whitelabel-api/whitelabel-content.service';
 import { FtpHtmlContentService } from '../integrations/ftp-html/ftp-html-content.service';
+import { AiUsageService } from '../ai/ai-usage.service';
 import {
   buildLocalKeyword,
   formatLocationPhrase,
@@ -38,9 +39,37 @@ export class SectionAssemblerService {
     private readonly localityLinks: LocalityLinksService,
     private readonly ftpHtmlContent: FtpHtmlContentService,
     private readonly hybrid: HybridService,
+    private readonly aiUsage?: AiUsageService,
   ) {}
 
   async assemble(input: AssembleInput): Promise<Content> {
+    const aiUsage = this.aiUsage;
+    if (input.mode !== 'hybrid' || !aiUsage) return this.assembleInternal(input);
+
+    return aiUsage.run(
+      {
+        kind: 'page',
+        cacheScope: {
+          site: input.service.site_id ?? '',
+          service: input.service.id,
+          format: 'hybrid',
+        },
+      },
+      async (runId) => {
+        const content = await this.assembleInternal(input);
+        const usage = await aiUsage.completeForContent(runId, content.id);
+        return {
+          ...content,
+          ai_cost_usd: usage.cost,
+          ai_cache_savings_usd: usage.cacheSavings,
+          ai_cache_hit_rate: usage.cacheHitRate,
+          ai_call_count: usage.calls,
+        };
+      },
+    );
+  }
+
+  private async assembleInternal(input: AssembleInput): Promise<Content> {
     const { service, city } = input;
     const mainKeyword = buildLocalKeyword(service.name, city);
 

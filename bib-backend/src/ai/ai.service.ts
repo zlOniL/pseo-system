@@ -25,6 +25,7 @@ type OpenRouterResponse = {
     };
   }>;
   usage?: {
+    cost?: number;
     prompt_tokens?: number;
     completion_tokens?: number;
     completion_tokens_details?: { reasoning_tokens?: number };
@@ -243,6 +244,7 @@ export class AiService {
         data.openrouter_metadata?.provider_name ??
         data.openrouter_metadata?.provider,
       requestId: data.id,
+      cost: data.usage?.cost,
       inputTokens: data.usage?.prompt_tokens ?? 0,
       outputTokens: data.usage?.completion_tokens ?? 0,
       reasoningTokens:

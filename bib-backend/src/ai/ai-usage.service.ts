@@ -20,6 +20,7 @@ type AiUsageEvent = AiUsageCall & {
   model: string;
   provider?: string;
   requestId?: string;
+  cost?: number;
   inputTokens: number;
   outputTokens: number;
   reasoningTokens: number;
@@ -119,7 +120,11 @@ export class AiUsageService {
     const scope = this.storage.getStore();
     if (!scope?.runId) return;
 
-    const cost = this.estimateCost(event);
+    const estimate = this.estimateCost(event);
+    const cost =
+      event.cost !== undefined && Number.isFinite(event.cost) && event.cost >= 0
+        ? event.cost
+        : estimate.cost;
     await this.safeWrite(async () => {
       const { error } = await this.supabase
         .getClient()
@@ -138,8 +143,8 @@ export class AiUsageService {
           reasoning_tokens: event.reasoningTokens,
           cached_tokens: event.cachedTokens,
           cache_write_tokens: event.cacheWriteTokens,
-          estimated_cost_usd: cost.cost,
-          estimated_cache_savings_usd: cost.cacheSavings,
+          estimated_cost_usd: cost,
+          estimated_cache_savings_usd: estimate.cacheSavings,
           duration_ms: event.durationMs,
         });
       if (error) throw error;

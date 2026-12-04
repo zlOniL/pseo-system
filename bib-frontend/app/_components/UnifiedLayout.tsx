@@ -115,7 +115,7 @@ function AiCostCard({ content }: { content: Content }) {
   return (
     <div className="rounded-lg border border-sky-100 bg-sky-50 px-3 py-2.5">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-xs font-medium text-sky-900">Última geração IA (estim.)</span>
+        <span className="text-xs font-medium text-sky-900">Última geração IA</span>
         <span className="text-sm font-semibold text-sky-950">{money(cost)}</span>
       </div>
       <p className="mt-1 text-[11px] text-sky-800">

@@ -26,7 +26,7 @@ function AiCost({ cost }: { cost?: number | null }) {
   if (cost === null || cost === undefined) return null;
   return (
     <span className="text-xs tabular-nums text-sky-700">
-      US${Number(cost).toFixed(3)}
+      US${Number(cost).toFixed(4)}
     </span>
   );
 }

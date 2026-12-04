@@ -51,6 +51,7 @@ describe('AiUsageService', () => {
         expect(sessionId).toMatch(/^bib-page-/);
         await service.record({
           model: 'deepseek/deepseek-v4-flash',
+          cost: 0.001234,
           inputTokens: 1_000,
           outputTokens: 200,
           reasoningTokens: 0,
@@ -58,21 +59,39 @@ describe('AiUsageService', () => {
           cacheWriteTokens: 0,
           durationMs: 50,
         });
+        await service.record({
+          operation: 'html_repair',
+          model: 'deepseek/deepseek-v4-flash',
+          cost: 0.000066,
+          inputTokens: 0,
+          outputTokens: 0,
+          reasoningTokens: 0,
+          cachedTokens: 0,
+          cacheWriteTokens: 0,
+          durationMs: 20,
+        });
         return service.completeForContent(runId, 'content-1');
       },
     );
 
     expect(events[0]).toEqual(
-      expect.objectContaining({ cached_tokens: 900, session_id: expect.any(String) }),
+      expect.objectContaining({
+        cached_tokens: 900,
+        estimated_cost_usd: 0.001234,
+        session_id: expect.any(String),
+      }),
     );
-    expect(summary).toMatchObject({ calls: 1, cacheHitRate: 0.9 });
+    expect(summary.cost).toBeCloseTo(0.0013, 10);
+    expect(summary).toMatchObject({ calls: 2, cacheHitRate: 0.9 });
     expect(updates).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           table: 'contents',
-          values: expect.objectContaining({ ai_call_count: 1 }),
+          values: expect.objectContaining({ ai_call_count: 2 }),
         }),
       ]),
     );
+    const contentUpdate = updates.find((update) => update.table === 'contents');
+    expect(Number(contentUpdate?.values.ai_cost_usd)).toBeCloseTo(0.0013, 10);
   });
 });

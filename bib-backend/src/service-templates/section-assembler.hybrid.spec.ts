@@ -37,6 +37,20 @@ describe('Hybrid integration formats', () => {
             remotePage: { id: 'remote' },
           })),
       };
+      const aiUsage = {
+        run: jest.fn(
+          async (
+            _input: unknown,
+            work: (runId: string) => Promise<unknown>,
+          ) => work('hybrid-run'),
+        ),
+        completeForContent: jest.fn().mockResolvedValue({
+          cost: 0.00042,
+          cacheSavings: 0,
+          cacheHitRate: 0,
+          calls: 2,
+        }),
+      };
       const assembler = new SectionAssemblerService(
         library as never,
         { validate: () => ({ score: 90, issues: [] }) } as never,
@@ -48,8 +62,9 @@ describe('Hybrid integration formats', () => {
         { html: (html: string) => Promise.resolve(html) } as never,
         ftp as never,
         hybrid as never,
+        aiUsage as never,
       );
-      await assembler.assemble({
+      const content = await assembler.assemble({
         service: {
           id: 's',
           site_id: 'site',
@@ -63,6 +78,20 @@ describe('Hybrid integration formats', () => {
         mode: 'hybrid',
       });
       expect(library.getRandomVersions).not.toHaveBeenCalled();
+      expect(aiUsage.run).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'page',
+          cacheScope: expect.objectContaining({ format: 'hybrid' }),
+        }),
+        expect.any(Function),
+      );
+      expect(aiUsage.completeForContent).toHaveBeenCalledWith(
+        'hybrid-run',
+        'draft',
+      );
+      expect(content).toEqual(
+        expect.objectContaining({ ai_cost_usd: 0.00042, ai_call_count: 2 }),
+      );
       expect(contents.save).toHaveBeenCalledWith(
         expect.anything(),
         integration === 'whitelabel_api' ? null : '<h1>Janelas em Faro</h1>',

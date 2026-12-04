@@ -143,6 +143,7 @@ describe('AiService', () => {
           openrouter_metadata: { provider_name: 'DeepSeek' },
           choices: [{ message: { content: 'resultado' } }],
           usage: {
+            cost: 0.001234,
             prompt_tokens: 1000,
             completion_tokens: 200,
             prompt_tokens_details: { cached_tokens: 900 },
@@ -166,6 +167,7 @@ describe('AiService', () => {
         operation: 'html_section',
         sectionKey: 'intro',
         requestId: 'request-1',
+        cost: 0.001234,
         inputTokens: 1000,
         outputTokens: 200,
         cachedTokens: 900,
