@@ -5,6 +5,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { AiUsageCall, AiUsageService } from './ai-usage.service';
+import { aiModelSelection } from './ai-model-selection';
 
 class RateLimitError extends Error {}
 class TransientAiError extends Error {}
@@ -51,6 +52,8 @@ export class AiService {
   constructor(private readonly usage?: AiUsageService) {}
 
   private getModels(): string[] {
+    const selected = aiModelSelection.selected();
+    if (selected) return [selected];
     const list = process.env.OPENROUTER_MODELS;
     if (list) {
       return list

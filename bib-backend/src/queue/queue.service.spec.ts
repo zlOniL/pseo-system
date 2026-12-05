@@ -1,4 +1,5 @@
 import { QueueService } from './queue.service';
+import { aiModelSelection } from '../ai/ai-model-selection';
 
 function queryBuilder(result: unknown) {
   return {
@@ -93,10 +94,15 @@ describe('QueueService', () => {
       contents as never,
     );
 
-    await service.enqueue('service-1', ['Alcântara'], 'ai', undefined, 'recreate');
+    await aiModelSelection.run('z-ai/glm-5.3-flash', () =>
+      service.enqueue('service-1', ['Alcântara'], 'ai', undefined, 'recreate'),
+    );
 
     expect(insertQuery.insert).toHaveBeenCalledWith([
-      expect.objectContaining({ city: 'Alcântara', payload: { recreate: true } }),
+      expect.objectContaining({
+        city: 'Alcântara',
+        payload: { recreate: true, ai_model: 'z-ai/glm-5.3-flash' },
+      }),
     ]);
   });
 

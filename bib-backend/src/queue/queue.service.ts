@@ -11,12 +11,14 @@ import { Content, ContentsService } from '../contents/contents.service';
 import { GenerateTemplateDto } from '../services/dto/generate-template.dto';
 
 import { HybridManifest } from '../service-templates/hybrid.service';
+import { aiModelSelection } from '../ai/ai-model-selection';
 
 export type QueueJobType = 'page' | 'template';
 
 export interface TemplateQueuePayload extends GenerateTemplateDto {
   template_id?: string;
   recreate?: boolean;
+  ai_model?: string;
 }
 
 export interface QueueItem {
@@ -177,7 +179,12 @@ export class QueueService {
         job_type: 'page',
         mode,
         template_id: templateId ?? null,
-        payload: existing === 'recreate' ? { recreate: true } : null,
+        payload: existing === 'recreate' || aiModelSelection.selected()
+          ? {
+              ...(existing === 'recreate' ? { recreate: true } : {}),
+              ...(aiModelSelection.selected() ? { ai_model: aiModelSelection.selected() } : {}),
+            }
+          : null,
       }));
 
     if (rows.length === 0) return [];
@@ -256,6 +263,7 @@ export class QueueService {
         template_id: template.template_id ?? null,
         payload: {
           ...template,
+          ...(aiModelSelection.selected() ? { ai_model: aiModelSelection.selected() } : {}),
           base_city: city ?? undefined,
           is_main_page: isMainPage,
         },

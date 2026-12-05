@@ -1,11 +1,26 @@
 import { AiService } from './ai.service';
 import { AiUsageService } from './ai-usage.service';
+import { aiModelSelection } from './ai-model-selection';
 
 describe('AiService', () => {
   const originalKey = process.env.OPENROUTER_KEY;
   const originalModels = process.env.OPENROUTER_MODELS;
   const originalTimeout = process.env.OPENROUTER_TIMEOUT_MS;
 
+  it('sends the model selected for this request to OpenRouter', async () => {
+    process.env.OPENROUTER_KEY = 'test-key';
+    process.env.OPENROUTER_MODELS = 'deepseek/deepseek-v4-flash';
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ choices: [{ message: { content: 'resultado' } }] }), { status: 200 }),
+    );
+
+    await aiModelSelection.run('z-ai/glm-5.3-flash', () =>
+      new AiService().generateText('system', 'user'),
+    );
+
+    const request = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(JSON.parse(String(request.body)).model).toBe('z-ai/glm-5.3-flash');
+  });
   afterEach(() => {
     jest.restoreAllMocks();
     restoreEnv('OPENROUTER_KEY', originalKey);

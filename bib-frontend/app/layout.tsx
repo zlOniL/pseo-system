@@ -7,6 +7,7 @@ import { GenerationProvider } from "./_components/GenerationProvider";
 import { FloatingGenerationStatus } from "./_components/FloatingGenerationStatus";
 import SiteSelector from "./_components/SiteSelector";
 import SiteAwareNavLinks from "./_components/SiteAwareNavLinks";
+import AiModelSelector from "./_components/AiModelSelector";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -26,6 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <SiteSelector />
             <SiteAwareNavLinks />
           </Suspense>
+          <AiModelSelector />
           <LogoutButton />
         </nav>
         <GenerationProvider>

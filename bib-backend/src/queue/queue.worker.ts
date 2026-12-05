@@ -10,6 +10,7 @@ import { SitesService } from '../sites/sites.service';
 import { buildLocalKeyword } from '../common/location-preposition';
 import { ServiceTemplatesController } from '../service-templates/service-templates.controller';
 import { AiUsageService } from '../ai/ai-usage.service';
+import { aiModelSelection } from '../ai/ai-model-selection';
 
 @Injectable()
 export class QueueWorker implements OnModuleInit {
@@ -110,11 +111,13 @@ export class QueueWorker implements OnModuleInit {
     try {
       const payload = item.payload;
       if (!payload) throw new Error('Job de template sem payload.');
-      const result = await this.templateGeneration.generateQueued(
-        item.service_id,
-        payload,
-        item.template_id ?? undefined,
-        { jobId: item.id, claimToken: item.claim_token! },
+      const result = await aiModelSelection.run(payload.ai_model, () =>
+        this.templateGeneration.generateQueued(
+          item.service_id,
+          payload,
+          item.template_id ?? undefined,
+          { jobId: item.id, claimToken: item.claim_token! },
+        ),
       );
       await this.queue.markDone(item.id, result.content.id, item.claim_token!, result.template.id);
       this.logger.log(
@@ -164,11 +167,13 @@ export class QueueWorker implements OnModuleInit {
         return;
       }
 
-      const content = await this.aiUsage.withQueueClaim(
-        { jobId: item.id, claimToken: item.claim_token! },
-        () => this.generateContentForItem(
-          item, mode, service, mainKeyword,
-          site?.integration_type === 'whitelabel_api',
+      const content = await aiModelSelection.run(item.payload?.ai_model, () =>
+        this.aiUsage.withQueueClaim(
+          { jobId: item.id, claimToken: item.claim_token! },
+          () => this.generateContentForItem(
+            item, mode, service, mainKeyword,
+            site?.integration_type === 'whitelabel_api',
+          ),
         ),
       );
 

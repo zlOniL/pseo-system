@@ -32,6 +32,7 @@ import {
 } from './types';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+export const AI_MODEL_STORAGE_KEY = 'bib-selected-ai-model';
 
 async function errorMessage(res: Response): Promise<string> {
   const body = await res.text();
@@ -57,9 +58,15 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const headers = new Headers(options?.headers);
+  headers.set('Content-Type', 'application/json');
+  if (typeof window !== 'undefined' && path !== '/ai/models') {
+    const selectedModel = window.localStorage.getItem(AI_MODEL_STORAGE_KEY);
+    if (selectedModel) headers.set('X-AI-Model', selectedModel);
+  }
   const res = await fetch(`${BASE_URL}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
     ...options,
+    headers,
   });
   if (!res.ok) {
     throw new ApiError(await errorMessage(res), res.status);
@@ -69,6 +76,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  listAiModels: () => request<{ defaultModel: string; models: string[] }>('/ai/models'),
   generate: (input: GenerateInput) =>
     request<Content>('/generate', {
       method: 'POST',

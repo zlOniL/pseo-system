@@ -2,6 +2,7 @@ import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common'
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import { SupabaseService } from '../common/supabase.service';
+import { aiModelSelection } from './ai-model-selection';
 
 export type AiUsageCall = {
   operation?: string;
@@ -242,7 +243,7 @@ export class AiUsageService {
 
   private sessionId(kind: string, cacheScope: unknown): string {
     const fingerprint = createHash('sha256')
-      .update(JSON.stringify({ model: process.env.OPENROUTER_MODELS ?? '', kind, cacheScope }))
+      .update(JSON.stringify({ model: aiModelSelection.selected() ?? process.env.OPENROUTER_MODELS ?? '', kind, cacheScope }))
       .digest('hex')
       .slice(0, 40);
     return `bib-${kind}-${fingerprint}`;
