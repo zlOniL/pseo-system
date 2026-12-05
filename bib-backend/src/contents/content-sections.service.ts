@@ -208,6 +208,8 @@ Regras:
             ...(result.content as object),
             ai_last_run_id: runId,
             ai_cost_usd: usage.cost,
+            ai_cost_source: usage.costSource,
+            ai_models: usage.models,
             ai_cache_savings_usd: usage.cacheSavings,
             ai_cache_hit_rate: usage.cacheHitRate,
             ai_call_count: usage.calls,

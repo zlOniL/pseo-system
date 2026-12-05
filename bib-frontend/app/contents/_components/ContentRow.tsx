@@ -22,11 +22,22 @@ function ScoreBadge({ score }: { score: number | null }) {
   );
 }
 
-function AiCost({ cost }: { cost?: number | null }) {
-  if (cost === null || cost === undefined) return null;
+function AiCost({ content }: { content: ContentSummary }) {
+  if (content.ai_cost_usd === null || content.ai_cost_usd === undefined) return null;
+  const models = content.ai_models?.map((model) =>
+    model === 'z-ai/glm-5.3-flash' ? 'GLM 5.3 Flash'
+      : model === 'deepseek/deepseek-v4-flash' ? 'DeepSeek V4 Flash'
+      : model,
+  ).join(', ');
   return (
-    <span className="text-xs tabular-nums text-sky-700">
-      US${Number(cost).toFixed(4)}
+    <span className="flex flex-col items-end text-xs tabular-nums text-sky-700" title={models || undefined}>
+      <span>{models || 'Modelo não registrado'} · US${Number(content.ai_cost_usd).toFixed(4)}</span>
+      <span className="text-[10px] text-sky-600">
+        {content.ai_cost_source === 'openrouter' ? 'OpenRouter'
+          : content.ai_cost_source === 'fallback' ? 'Estimativa'
+          : content.ai_cost_source === 'mixed' ? 'Misto'
+          : 'Origem não registrada'}
+      </span>
     </span>
   );
 }
@@ -92,7 +103,7 @@ export function ContentRow({ content, isSelected, onToggle }: ContentRowProps) {
           <p className="text-gray-400 text-xs mt-0.5">{content.city}</p>
         </div>
         <ScoreBadge score={content.score} />
-        <AiCost cost={content.ai_cost_usd} />
+        <AiCost content={content} />
         <span className={`text-xs font-medium ${st.cls} w-20 text-right shrink-0`}>
           {st.label}
         </span>

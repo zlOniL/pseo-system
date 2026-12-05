@@ -487,6 +487,8 @@ export class GenerationService {
     content: Content,
     usage: {
       cost: number;
+      costSource: 'openrouter' | 'fallback' | 'mixed' | null;
+      models: string[];
       cacheSavings: number;
       cacheHitRate: number;
       calls: number;
@@ -495,6 +497,8 @@ export class GenerationService {
     return {
       ...content,
       ai_cost_usd: usage.cost,
+      ai_cost_source: usage.costSource,
+      ai_models: usage.models,
       ai_cache_savings_usd: usage.cacheSavings,
       ai_cache_hit_rate: usage.cacheHitRate,
       ai_call_count: usage.calls,

@@ -32,6 +32,8 @@ type AiUsageEvent = AiUsageCall & {
 
 export type AiUsageSummary = {
   cost: number;
+  costSource: 'openrouter' | 'fallback' | 'mixed' | null;
+  models: string[];
   cacheSavings: number;
   cacheHitRate: number;
   calls: number;
@@ -122,8 +124,10 @@ export class AiUsageService {
     if (!scope?.runId) return;
 
     const estimate = this.estimateCost(event);
+    const fromOpenRouter =
+      event.cost !== undefined && Number.isFinite(event.cost) && event.cost >= 0;
     const cost =
-      event.cost !== undefined && Number.isFinite(event.cost) && event.cost >= 0
+      fromOpenRouter
         ? event.cost
         : estimate.cost;
     await this.safeWrite(async () => {
@@ -145,6 +149,7 @@ export class AiUsageService {
           cached_tokens: event.cachedTokens,
           cache_write_tokens: event.cacheWriteTokens,
           estimated_cost_usd: cost,
+          cost_source: fromOpenRouter ? 'openrouter' : 'fallback',
           estimated_cache_savings_usd: estimate.cacheSavings,
           duration_ms: event.durationMs,
         });
@@ -158,6 +163,8 @@ export class AiUsageService {
   ): Promise<AiUsageSummary> {
     let summary: AiUsageSummary = {
       cost: 0,
+      costSource: null,
+      models: [],
       cacheSavings: 0,
       cacheHitRate: 0,
       calls: 0,
@@ -180,6 +187,8 @@ export class AiUsageService {
         .update({
           ai_last_run_id: runId,
           ai_cost_usd: summary.cost,
+          ai_cost_source: summary.costSource,
+          ai_models: summary.models,
           ai_cache_savings_usd: summary.cacheSavings,
           ai_cache_hit_rate: summary.cacheHitRate,
           ai_call_count: summary.calls,
@@ -205,14 +214,24 @@ export class AiUsageService {
     const { data, error } = await this.supabase
       .getClient()
       .from('ai_usage_events')
-      .select('input_tokens, cached_tokens, estimated_cost_usd, estimated_cache_savings_usd')
+      .select('model, cost_source, input_tokens, cached_tokens, estimated_cost_usd, estimated_cache_savings_usd')
       .eq('run_id', runId);
     if (error) throw error;
     const events = data ?? [];
     const input = events.reduce((sum, event) => sum + Number(event.input_tokens ?? 0), 0);
     const cached = events.reduce((sum, event) => sum + Number(event.cached_tokens ?? 0), 0);
+    const sources = new Set(events.map((event) => event.cost_source));
+    const costSource = sources.has(null) || sources.has(undefined) || sources.size === 0
+      ? null
+      : sources.size > 1
+        ? 'mixed'
+        : sources.has('openrouter')
+          ? 'openrouter'
+          : 'fallback';
     return {
       cost: events.reduce((sum, event) => sum + Number(event.estimated_cost_usd ?? 0), 0),
+      costSource,
+      models: [...new Set(events.map((event) => event.model).filter(Boolean))],
       cacheSavings: events.reduce(
         (sum, event) => sum + Number(event.estimated_cache_savings_usd ?? 0),
         0,

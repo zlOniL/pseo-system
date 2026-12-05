@@ -104,6 +104,18 @@ function AiCostCard({ content }: { content: Content }) {
   if (!content.ai_last_run_id && calls === 0) return null;
   const savings = Number(content.ai_cache_savings_usd ?? 0);
   const hitRate = Number(content.ai_cache_hit_rate ?? 0);
+  const models = content.ai_models?.map((model) =>
+    model === 'z-ai/glm-5.3-flash' ? 'GLM 5.3 Flash'
+      : model === 'deepseek/deepseek-v4-flash' ? 'DeepSeek V4 Flash'
+      : model,
+  ).join(', ') || 'Modelo não registrado';
+  const source = content.ai_cost_source === 'openrouter'
+    ? 'Custo informado pela OpenRouter'
+    : content.ai_cost_source === 'fallback'
+      ? 'Custo estimado (fallback)'
+      : content.ai_cost_source === 'mixed'
+        ? 'Custo misto: OpenRouter e fallback'
+        : 'Origem do custo não registrada';
   const money = (value: number) =>
     new Intl.NumberFormat('en-US', {
       style: 'currency',
@@ -116,8 +128,12 @@ function AiCostCard({ content }: { content: Content }) {
     <div className="rounded-lg border border-sky-100 bg-sky-50 px-3 py-2.5">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-xs font-medium text-sky-900">Última geração IA</span>
-        <span className="text-sm font-semibold text-sky-950">{money(cost)}</span>
+        <span className="flex flex-wrap items-baseline justify-end gap-x-2 text-right">
+          <span className="text-xs font-medium text-sky-800">{models}</span>
+          <span className="text-sm font-semibold text-sky-950">{money(cost)}</span>
+        </span>
       </div>
+      <p className="mt-1 text-[11px] text-sky-800">{source}</p>
       <p className="mt-1 text-[11px] text-sky-800">
         {calls} chamada{calls === 1 ? '' : 's'} · cache {Math.round(hitRate * 100)}%
         {savings > 0 ? ` · poupou ${money(savings)}` : ''}
