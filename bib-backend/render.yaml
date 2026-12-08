@@ -12,6 +12,8 @@ services:
         sync: false
       - key: OPENROUTER_KEY
         sync: false
+      - key: OPENROUTER_MANAGEMENT_KEY
+        sync: false
       - key: OPENROUTER_MODELS
         value: openrouter/owl-alpha
       - key: OPENROUTER_TIMEOUT_MS

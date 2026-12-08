@@ -14,7 +14,7 @@ export default function LogoutButton() {
   return (
     <button
       onClick={handleLogout}
-      className="ml-auto text-xs text-gray-400 hover:text-gray-700 transition-colors"
+      className="text-xs text-gray-400 hover:text-gray-700 transition-colors"
     >
       Sair
     </button>

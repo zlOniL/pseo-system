@@ -30,6 +30,7 @@ import {
   FtpRemotePageTemplateStatus,
   UpsertFtpSiteConfigInput,
 } from './types';
+import type { OpenRouterCredits } from './openrouter-credits';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 export const AI_MODEL_STORAGE_KEY = 'bib-selected-ai-model';
@@ -77,6 +78,8 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
 export const api = {
   listAiModels: () => request<{ defaultModel: string; models: string[] }>('/ai/models'),
+  getOpenRouterCredits: () =>
+    request<OpenRouterCredits>('/ai/credits'),
   generate: (input: GenerateInput) =>
     request<Content>('/generate', {
       method: 'POST',
