@@ -21,6 +21,14 @@ function queryBuilder(result: unknown) {
   };
 }
 
+function createQueueService(
+  supabase: ConstructorParameters<typeof QueueService>[0],
+  contents: ConstructorParameters<typeof QueueService>[1],
+  refreshAfterQueueItem = jest.fn().mockResolvedValue(undefined),
+) {
+  return new QueueService(supabase, contents, { refreshAfterQueueItem } as never);
+}
+
 describe('QueueService', () => {
   it('skips existing locality pages when enqueueing without recreation', async () => {
     const serviceQuery = queryBuilder({
@@ -47,7 +55,7 @@ describe('QueueService', () => {
         { id: 'content-1', city: 'Alcântara', status: 'published' },
       ]),
     };
-    const service = new QueueService(
+    const service = createQueueService(
       { getClient: jest.fn().mockReturnValue(client) } as never,
       contents as never,
     );
@@ -89,7 +97,7 @@ describe('QueueService', () => {
         { id: 'content-1', city: 'Alcântara', status: 'published' },
       ]),
     };
-    const service = new QueueService(
+    const service = createQueueService(
       { getClient: jest.fn().mockReturnValue(client) } as never,
       contents as never,
     );
@@ -116,7 +124,7 @@ describe('QueueService', () => {
         .mockReturnValueOnce(firstQuery)
         .mockReturnValueOnce(secondQuery),
     };
-    const service = new QueueService(
+    const service = createQueueService(
       { getClient: jest.fn().mockReturnValue(client) } as never,
       {} as never,
     );
@@ -137,7 +145,7 @@ describe('QueueService', () => {
         .mockReturnValueOnce(countQuery)
         .mockReturnValueOnce(dataQuery),
     };
-    const service = new QueueService(
+    const service = createQueueService(
       { getClient: jest.fn().mockReturnValue(client) } as never,
       {} as never,
     );
@@ -169,7 +177,7 @@ describe('QueueService', () => {
         .mockReturnValueOnce(countQuery)
         .mockReturnValueOnce(dataQuery),
     };
-    const service = new QueueService(
+    const service = createQueueService(
       { getClient: jest.fn().mockReturnValue(client) } as never,
       {} as never,
     );
@@ -199,7 +207,7 @@ describe('QueueService', () => {
         .mockReturnValueOnce(serviceQuery)
         .mockReturnValueOnce(insertQuery),
     };
-    const service = new QueueService(
+    const service = createQueueService(
       { getClient: jest.fn().mockReturnValue(client) } as never,
       {} as never,
     );
@@ -234,7 +242,7 @@ describe('QueueService', () => {
         .mockReturnValueOnce(activeJobsQuery)
         .mockReturnValueOnce(insertQuery),
     };
-    const service = new QueueService(
+    const service = createQueueService(
       { getClient: jest.fn().mockReturnValue(client) } as never,
       {} as never,
     );
@@ -267,7 +275,7 @@ describe('QueueService', () => {
         .mockReturnValueOnce(serviceQuery)
         .mockReturnValueOnce(activeJobsQuery),
     };
-    const service = new QueueService(
+    const service = createQueueService(
       { getClient: jest.fn().mockReturnValue(client) } as never,
       {} as never,
     );
@@ -296,7 +304,7 @@ describe('QueueService', () => {
         .mockReturnValueOnce(serviceQuery)
         .mockReturnValueOnce(insertQuery),
     };
-    const service = new QueueService(
+    const service = createQueueService(
       { getClient: jest.fn().mockReturnValue(client) } as never,
       {} as never,
     );
@@ -320,14 +328,35 @@ describe('QueueService', () => {
   });
   it('rejects a failed completion update instead of reporting success', async () => {
     const query = queryBuilder({ data: null, error: { message: 'database unavailable' } });
-    const service = new QueueService({ getClient: () => ({ from: () => query }) } as never, {} as never);
+    const service = createQueueService({ getClient: () => ({ from: () => query }) } as never, {} as never);
     await expect(service.markDone('job-1', 'content-1', 'claim-1')).rejects.toThrow('database unavailable');
   });
 
   it('rejects completion of a missing job', async () => {
     const query = queryBuilder({ data: [], error: null });
-    const service = new QueueService({ getClient: () => ({ from: () => query }) } as never, {} as never);
+    const service = createQueueService({ getClient: () => ({ from: () => query }) } as never, {} as never);
     await expect(service.markDone('missing', 'content-1', 'claim-1')).rejects.toThrow('Trabalho não encontrado');
+  });
+
+  it('requests a credit refresh for each persisted completion and failure', async () => {
+    const queries = [
+      queryBuilder({ data: [{ id: 'job-1' }], error: null }),
+      queryBuilder({ data: [{ id: 'job-2' }], error: null }),
+      queryBuilder({ data: [], error: null }),
+    ];
+    const refreshAfterQueueItem = jest.fn().mockResolvedValue(undefined);
+    const service = createQueueService(
+      { getClient: () => ({ from: () => queries.shift() }) } as never,
+      {} as never,
+      refreshAfterQueueItem,
+    );
+
+    await service.markDone('job-1', 'content-1', 'claim-1');
+    expect(refreshAfterQueueItem).toHaveBeenCalledTimes(1);
+    await service.markFailed('job-2', 'generation failed', 'claim-2');
+    expect(refreshAfterQueueItem).toHaveBeenCalledTimes(2);
+    await service.markFailed('job-2', 'stale claim', 'stale-claim');
+    expect(refreshAfterQueueItem).toHaveBeenCalledTimes(2);
   });
 
   it('returns the linked editorial state even for old published pages', async () => {
@@ -337,14 +366,14 @@ describe('QueueService', () => {
       queryBuilder({ data: [{ id: 'service-1', name: 'Loiça', site_id: 'site-1' }], error: null }),
       queryBuilder({ data: [{ id: 'content-1', status: 'published', created_at: '2020-01-01' }], error: null }),
     ];
-    const service = new QueueService({ getClient: () => ({ from: () => queries.shift() }) } as never, {} as never);
+    const service = createQueueService({ getClient: () => ({ from: () => queries.shift() }) } as never, {} as never);
     const result = await service.findAll({ status: 'done' });
     expect(result.data[0].content).toEqual({ id: 'content-1', status: 'published', created_at: '2020-01-01' });
   });
 
   it('uses creation dates for completed lists and all status counters', async () => {
     const queries: ReturnType<typeof queryBuilder>[] = [];
-    const service = new QueueService({ getClient: () => ({ from: () => {
+    const service = createQueueService({ getClient: () => ({ from: () => {
       const query = queryBuilder({ count: 0, error: null });
       queries.push(query);
       return query;
@@ -360,7 +389,7 @@ describe('QueueService', () => {
 
   it('does not turn a failed counter query into a zero count', async () => {
     const query = queryBuilder({ count: null, error: { message: 'count unavailable' } });
-    const service = new QueueService({ getClient: () => ({ from: () => query }) } as never, {} as never);
+    const service = createQueueService({ getClient: () => ({ from: () => query }) } as never, {} as never);
     await expect(service.getStats()).rejects.toThrow('count unavailable');
   });
 

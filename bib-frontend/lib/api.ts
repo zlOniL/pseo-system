@@ -79,7 +79,8 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 export const api = {
   listAiModels: () => request<{ defaultModel: string; models: string[] }>('/ai/models'),
   getOpenRouterCredits: () =>
-    request<OpenRouterCredits>('/ai/credits'),
+    request<OpenRouterCredits>('/ai/credits', { cache: 'no-store' }),
+  openOpenRouterCreditsStream: () => new EventSource(`${BASE_URL}/ai/credits/events`),
   generate: (input: GenerateInput) =>
     request<Content>('/generate', {
       method: 'POST',

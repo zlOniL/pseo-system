@@ -8,6 +8,6 @@ import { OpenRouterCreditsService } from './openrouter-credits.service';
 @Module({
   providers: [AiService, AiUsageService, OpenRouterCreditsService],
   controllers: [AiModelController, OpenRouterCreditsController],
-  exports: [AiService, AiUsageService],
+  exports: [AiService, AiUsageService, OpenRouterCreditsService],
 })
 export class AiModule {}

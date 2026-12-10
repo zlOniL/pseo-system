@@ -1,8 +1,10 @@
 import {
   BadGatewayException,
   Injectable,
+  Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { Subject } from 'rxjs';
 
 export type OpenRouterCreditsBalance = {
   totalCredits: number;
@@ -19,7 +21,27 @@ type OpenRouterCreditsResponse = {
 
 @Injectable()
 export class OpenRouterCreditsService {
+  private readonly logger = new Logger(OpenRouterCreditsService.name);
   private readonly creditsUrl = 'https://openrouter.ai/api/v1/credits';
+  private readonly updates = new Subject<OpenRouterCreditsBalance>();
+  readonly balanceUpdates = this.updates.asObservable();
+  private refreshSequence = 0;
+  private lastPublishedRefresh = 0;
+
+  async refreshAfterQueueItem(): Promise<void> {
+    const refresh = ++this.refreshSequence;
+    try {
+      const balance = await this.getBalance();
+      if (refresh > this.lastPublishedRefresh) {
+        this.lastPublishedRefresh = refresh;
+        this.updates.next(balance);
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Falha ao atualizar o saldo da OpenRouter após item da fila: ${(error as Error).message}`,
+      );
+    }
+  }
 
   async getBalance(): Promise<OpenRouterCreditsBalance> {
     const managementKey = process.env.OPENROUTER_MANAGEMENT_KEY?.trim();
@@ -34,6 +56,7 @@ export class OpenRouterCreditsService {
       response = await fetch(this.creditsUrl, {
         method: 'GET',
         headers: { Authorization: `Bearer ${managementKey}` },
+        signal: AbortSignal.timeout(10_000),
       });
     } catch {
       throw new BadGatewayException(

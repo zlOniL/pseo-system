@@ -12,6 +12,7 @@ import { GenerateTemplateDto } from '../services/dto/generate-template.dto';
 
 import { HybridManifest } from '../service-templates/hybrid.service';
 import { aiModelSelection } from '../ai/ai-model-selection';
+import { OpenRouterCreditsService } from '../ai/openrouter-credits.service';
 
 export type QueueJobType = 'page' | 'template';
 
@@ -93,6 +94,7 @@ export class QueueService {
   constructor(
     private readonly supabase: SupabaseService,
     private readonly contents: ContentsService,
+    private readonly credits: OpenRouterCreditsService,
   ) {}
 
   async saveHybridState(id: string, state: HybridManifest): Promise<void> {
@@ -404,10 +406,11 @@ export class QueueService {
       .select('id');
     if (error) throw new BadRequestException(`Falha ao concluir trabalho: ${error.message}`);
     if (!data?.length) throw new NotFoundException('Trabalho não encontrado ou atribuído a outro worker ao concluir.');
+    void this.credits.refreshAfterQueueItem();
   }
 
   async markFailed(id: string, errorMsg: string, claimToken: string): Promise<void> {
-    const { error } = await this.supabase
+    const { data, error } = await this.supabase
       .getClient()
       .from('queue')
       .update({
@@ -417,8 +420,10 @@ export class QueueService {
       })
       .eq('id', id)
       .eq('status', 'processing')
-      .eq('claim_token', claimToken);
+      .eq('claim_token', claimToken)
+      .select('id');
     if (error) throw new BadRequestException(error.message);
+    if (data?.length) void this.credits.refreshAfterQueueItem();
   }
 
   async recoverStuckProcessing(): Promise<void> {
