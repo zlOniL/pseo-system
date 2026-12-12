@@ -1,3 +1,4 @@
+import { GenerationService } from '../generation/generation.service';
 import { HybridService, HybridManifest } from './hybrid.service';
 import { countTextWords } from '../integrations/whitelabel-api/whitelabel-json';
 import { Injectable } from '@nestjs/common';
@@ -39,12 +40,14 @@ export class SectionAssemblerService {
     private readonly localityLinks: LocalityLinksService,
     private readonly ftpHtmlContent: FtpHtmlContentService,
     private readonly hybrid: HybridService,
+    private readonly generation: GenerationService,
     private readonly aiUsage?: AiUsageService,
   ) {}
 
   async assemble(input: AssembleInput): Promise<Content> {
     const aiUsage = this.aiUsage;
-    if (input.mode !== 'hybrid' || !aiUsage) return this.assembleInternal(input);
+    if (input.mode !== 'hybrid' || !aiUsage)
+      return this.assembleInternal(input);
 
     return aiUsage.run(
       {
@@ -93,6 +96,34 @@ export class SectionAssemblerService {
               site?.integration_type === 'whitelabel_api'
                 ? 'whitelabel_json'
                 : 'html',
+            generateLocal: async () => {
+              if (site?.integration_type === 'whitelabel_api')
+                return this.whitelabelContent.generateLocalContext(
+                  service,
+                  site,
+                  city,
+                );
+              return {
+                value: await this.generation.generateHtmlSection(
+                  {
+                    service: service.name,
+                    main_keyword: mainKeyword,
+                    city,
+                    service_id: service.id,
+                    site_id: service.site_id ?? undefined,
+                    service_notes: service.service_notes ?? undefined,
+                    tone: service.tone ?? undefined,
+                    min_words: service.min_words,
+                    related_services: service.related_services.length
+                      ? service.related_services
+                      : undefined,
+                    video_url: service.video_url ?? undefined,
+                    images: service.images.length ? service.images : undefined,
+                  },
+                  'contexto_local',
+                ),
+              };
+            },
             previous: input.hybridState,
             checkpoint: input.checkpoint,
           })
@@ -165,9 +196,11 @@ export class SectionAssemblerService {
       const html = prepared
         ? (section.html ?? '')
         : replaceKeyword(section.html ?? '', section.base_city, city);
-      parts.push(hasImages
-        ? `<!-- BIB_SECTION:${key} -->\n${html}\n<!-- /BIB_SECTION:${key} -->`
-        : html);
+      parts.push(
+        hasImages
+          ? `<!-- BIB_SECTION:${key} -->\n${html}\n<!-- /BIB_SECTION:${key} -->`
+          : html,
+      );
     }
 
     let html = await this.localityLinks.html(
