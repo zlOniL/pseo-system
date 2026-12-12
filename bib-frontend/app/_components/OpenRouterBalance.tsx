@@ -12,25 +12,46 @@ type LoadStatus = 'loading' | 'ready' | 'error';
 export default function OpenRouterBalance() {
   const [credits, setCredits] = useState<OpenRouterCredits | null>(null);
   const [status, setStatus] = useState<LoadStatus>('loading');
-  const requestInFlight = useRef(false);
+  const updateVersion = useRef(0);
 
   const refresh = useCallback(async () => {
-    if (requestInFlight.current) return;
-
-    requestInFlight.current = true;
+    const version = ++updateVersion.current;
     setStatus('loading');
     try {
-      setCredits(await api.getOpenRouterCredits());
+      const balance = await api.getOpenRouterCredits();
+      if (version !== updateVersion.current) return;
+      setCredits(balance);
       setStatus('ready');
     } catch {
-      setStatus('error');
-    } finally {
-      requestInFlight.current = false;
+      if (version === updateVersion.current) setStatus('error');
     }
   }, []);
 
   useEffect(() => {
-    void refresh();
+    const stream = api.openOpenRouterCreditsStream();
+    let initialRequestStarted = false;
+
+    stream.onopen = () => {
+      initialRequestStarted = true;
+      void refresh();
+    };
+    stream.onerror = () => {
+      if (!initialRequestStarted) {
+        initialRequestStarted = true;
+        void refresh();
+      }
+    };
+    stream.onmessage = (event: MessageEvent<string>) => {
+      const balance = JSON.parse(event.data) as OpenRouterCredits;
+      updateVersion.current++;
+      setCredits(balance);
+      setStatus('ready');
+    };
+
+    return () => {
+      stream.close();
+      updateVersion.current++;
+    };
   }, [refresh]);
 
   const isLoading = status === 'loading';
