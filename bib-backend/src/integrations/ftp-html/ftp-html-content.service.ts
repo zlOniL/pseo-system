@@ -356,8 +356,8 @@ function isUrgenteReparacoesSite(publicUrl: string | null): boolean {
   if (!publicUrl) return false;
 
   try {
-    return new URL(publicUrl).hostname.replace(/^www\./i, '').toLowerCase()
-      === 'urgentreparacoes.pt';
+    const hostname = new URL(publicUrl).hostname.replace(/^www\./i, '').toLowerCase();
+    return ['urgentereparacoes.pt', 'urgentreparacoes.pt'].includes(hostname);
   } catch {
     return false;
   }

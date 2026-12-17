@@ -1,6 +1,7 @@
 import { FtpHtmlContentService } from './ftp-html-content.service';
 import { FtpHtmlDocumentRenderer } from './ftp-html-document-renderer.service';
 import { Service } from '../../services/services.service';
+import { parse } from 'node-html-parser';
 
 const service: Service = {
   id: 'service-1',
@@ -99,6 +100,30 @@ function createSubject() {
 }
 
 describe('FtpHtmlContentService', () => {
+  it.each(['urgentereparacoes.pt', 'www.urgentereparacoes.pt', 'urgentreparacoes.pt'])(
+    'keeps one content H1 and demotes banner headings for %s',
+    async (hostname) => {
+      const subject = createSubject();
+      subject.remotePage.public_url = `https://${hostname}/reparacao-de-estores.html`;
+      subject.template.document_prefix = subject.template.document_prefix.replace(
+        '</main>',
+        '<h2 class="banner-subtitle">Assistencia 24h</h2></main>',
+      );
+
+      const result = await subject.service.compose({
+        service,
+        fragmentHtml: '<h1>Conteudo PSEO</h1><h2>Secao principal</h2><h3>Subsecao</h3>',
+        mainKeyword: service.name,
+      });
+      const document = parse(result.html);
+
+      expect(document.querySelectorAll('h1').map((heading) => heading.text)).toEqual(['Conteudo PSEO']);
+      expect(document.querySelectorAll('h2')).toHaveLength(1);
+      expect(document.querySelector('main h1, main h2')).toBeNull();
+      expect(document.querySelector('main .banner-subtitle')?.text).toBe('Assistencia 24h');
+    },
+  );
+
   it('rejects a saved template with unknown placeholders during preparation', async () => {
     const subject = createSubject();
     subject.template.document_suffix =
@@ -179,6 +204,8 @@ describe('FtpHtmlContentService', () => {
       }),
       { onConflict: 'site_id,remote_path' },
     );
-    expect(result.html).toContain('<div>Reparacao de Estores em Lisboa</div>');
+    const document = parse(result.html);
+    expect(document.querySelector('main')?.text).toBe('Reparacao de Estores em Lisboa');
+    expect(document.querySelector('main h1')).toBeNull();
   });
 });
