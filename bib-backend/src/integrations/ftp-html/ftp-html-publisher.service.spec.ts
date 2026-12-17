@@ -258,6 +258,54 @@ describe('FtpHtmlPublisherService', () => {
   });
 
   it.each(['full_document', 'fragment'])(
+    'uploads a main page without the base location in SEO for %s',
+    async (renderMode) => {
+      process.env.FTP_HTML_INTEGRATION_ENABLED = 'true';
+      const subject = createSubject(sha256(oldHtml), {
+        realRenderer: true,
+        serviceSeo: {
+          seo_title: 'Estores em Lisboa | Tecnicos 24h',
+          seo_description: 'Assistencia em Lisboa com garantia.',
+        },
+        content: {
+          city: '',
+          render_mode: renderMode,
+          html:
+            renderMode === 'fragment'
+              ? '<h1>Reparacao de Estores</h1>'
+              : '<!DOCTYPE html><html><head><title>Estores em Lisboa</title></head><body><main></main><h1>Reparacao de Estores</h1><footer>Footer</footer></body></html>',
+        },
+        remotePage: { active_template_version_id: 'template-1' },
+      });
+      await subject.service.publish('content-1');
+      const uploaded = subject.remoteClient.files
+        .get('reparacao-de-estores.html')!
+        .toString('utf8');
+      const head = parse(uploaded).querySelector('head')!;
+      expect(head.querySelector('title')?.textContent).toBe(
+        'Estores | Tecnicos 24h',
+      );
+      for (const selector of [
+        'meta[property="og:title"]',
+        'meta[name="twitter:title"]',
+      ]) {
+        expect(head.querySelector(selector)?.getAttribute('content')).toBe(
+          'Estores | Tecnicos 24h',
+        );
+      }
+      for (const selector of [
+        'meta[name="description"]',
+        'meta[property="og:description"]',
+        'meta[name="twitter:description"]',
+      ]) {
+        expect(head.querySelector(selector)?.getAttribute('content')).toBe(
+          'Assistencia com garantia.',
+        );
+      }
+    },
+  );
+
+  it.each(['full_document', 'fragment'])(
     'uploads current service SEO in the head for %s instead of overwriting it with the page name',
     async (renderMode) => {
       process.env.FTP_HTML_INTEGRATION_ENABLED = 'true';

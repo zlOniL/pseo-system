@@ -9,12 +9,22 @@ export function resolveFtpSeo(
   metaDescription?: string | null,
   city?: string | null,
 ) {
+  const locality = city?.trim() ?? '';
+  const resolveText = (text?: string | null) => {
+    const value = text?.trim() ?? '';
+    if (locality) return applyCity(value, locality);
+
+    // Lisboa is the base-city placeholder used by the service SEO templates.
+    // Main service pages have no city, so remove the location phrase as well.
+    return value
+      .replace(/\b(?:(?:em|na|no|de|da|do)\s+)?Lisboa\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .replace(/\s+([,.;:!?])/g, '$1')
+      .replace(/^[\s|,;:\u2013\u2014-]+|[\s|,;:\u2013\u2014-]+$/g, '');
+  };
+
   return {
-    title: service?.seo_title?.trim()
-      ? applyCity(service.seo_title.trim(), city ?? '')
-      : mainKeyword,
-    description: service?.seo_description?.trim()
-      ? applyCity(service.seo_description.trim(), city ?? '')
-      : metaDescription,
+    title: resolveText(service?.seo_title) || mainKeyword,
+    description: resolveText(service?.seo_description) || metaDescription,
   };
 }

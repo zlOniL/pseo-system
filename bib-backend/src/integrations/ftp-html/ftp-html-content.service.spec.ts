@@ -152,11 +152,15 @@ describe('FtpHtmlContentService', () => {
       });
       const head = parse(result.html).querySelector('head')!;
       expect(head.querySelector('title')?.text).toBe(
-        `Estores em ${city || 'Lisboa'} | Tecnicos 24h`,
+        city ? 'Estores em Oeiras | Tecnicos 24h' : 'Estores | Tecnicos 24h',
       );
       expect(
         head.querySelector('meta[name="description"]')?.getAttribute('content'),
-      ).toBe(`Assistencia em ${city || 'Lisboa'} com garantia.`);
+      ).toBe(
+        city
+          ? 'Assistencia em Oeiras com garantia.'
+          : 'Assistencia com garantia.',
+      );
       expect(parse(result.html).querySelector('h1')?.text).toBe(
         'Conteudo PSEO',
       );
