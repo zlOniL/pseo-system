@@ -8,6 +8,7 @@ import { FtpHtmlDocumentRenderer } from './ftp-html-document-renderer.service';
 import { FtpSiteConfigsService } from './ftp-site-configs.service';
 import { createHash } from 'crypto';
 import { FTP_BASE_TEMPLATE } from './ftp-base-template';
+import { resolveFtpSeo } from './ftp-html-seo';
 
 export interface FtpHtmlRemotePage {
   id: string;
@@ -94,8 +95,12 @@ export class FtpHtmlContentService {
       template,
       fragmentHtml: input.fragmentHtml,
       seo: {
-        title: input.mainKeyword,
-        description: input.metaDescription,
+        ...resolveFtpSeo(
+          input.service,
+          input.mainKeyword,
+          input.metaDescription,
+          input.city,
+        ),
         canonicalUrl: remotePage.public_url,
       },
       textReplacements: [

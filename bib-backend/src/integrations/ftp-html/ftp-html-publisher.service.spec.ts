@@ -2,6 +2,8 @@ import { BadRequestException } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { FtpHtmlPublisherService } from './ftp-html-publisher.service';
 import { FtpSiteConfigRow } from './ftp-site-configs.service';
+import { FtpHtmlDocumentRenderer } from './ftp-html-document-renderer.service';
+import { parse } from 'node-html-parser';
 
 const config: FtpSiteConfigRow = {
   site_id: 'site-1',
@@ -73,6 +75,7 @@ function createRemoteClient(initial: Record<string, Buffer>) {
 function createSupabase(
   remoteHash = sha256(oldHtml),
   remotePageOverrides: Record<string, unknown> = {},
+  serviceSeo: Record<string, unknown> | null = null,
 ) {
   const updates: Record<string, jest.Mock> = {
     contents: jest.fn(),
@@ -98,11 +101,38 @@ function createSupabase(
 
   const client = {
     from: jest.fn((table: string) => {
+      if (table === 'services') {
+        const query = {
+          eq: jest.fn().mockReturnThis(),
+          maybeSingle: jest
+            .fn()
+            .mockResolvedValue({ data: serviceSeo, error: null }),
+        };
+        return { select: jest.fn().mockReturnValue(query) };
+      }
+      if (table === 'ftp_template_versions') {
+        return {
+          select: jest.fn().mockReturnValue({
+            eq: jest.fn().mockReturnValue({
+              single: jest.fn().mockResolvedValue({
+                data: {
+                  document_prefix:
+                    '<!DOCTYPE html><html><head><title>Old</title></head><body><main></main>',
+                  document_suffix: '<footer>Footer</footer></body></html>',
+                },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
       if (table === 'ftp_remote_pages') {
         return {
           select: jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
-              single: jest.fn().mockResolvedValue({ data: remotePage, error: null }),
+              single: jest
+                .fn()
+                .mockResolvedValue({ data: remotePage, error: null }),
             }),
           }),
           update: updates.ftp_remote_pages.mockImplementation(() => ({
@@ -158,12 +188,18 @@ function createSubject(
   options: {
     content?: Record<string, unknown>;
     remotePage?: Record<string, unknown>;
+    serviceSeo?: Record<string, unknown> | null;
+    realRenderer?: boolean;
   } = {},
 ) {
   const remoteClient = createRemoteClient({
     'reparacao-de-estores.html': Buffer.from(oldHtml),
   });
-  const supabase = createSupabase(remoteHash, options.remotePage);
+  const supabase = createSupabase(
+    remoteHash,
+    options.remotePage,
+    options.serviceSeo,
+  );
   const contents = {
     findById: jest.fn().mockResolvedValue({
       id: 'content-1',
@@ -198,7 +234,9 @@ function createSubject(
       supabase.supabase as never,
       ftpConfigs as never,
       ftpClientFactory as never,
-      renderer as never,
+      (options.realRenderer
+        ? new FtpHtmlDocumentRenderer()
+        : renderer) as never,
     ),
     remoteClient,
     renderer,
@@ -218,6 +256,67 @@ describe('FtpHtmlPublisherService', () => {
   afterEach(() => {
     process.env.FTP_HTML_INTEGRATION_ENABLED = originalFlag;
   });
+
+  it.each(['full_document', 'fragment'])(
+    'uploads current service SEO in the head for %s instead of overwriting it with the page name',
+    async (renderMode) => {
+      process.env.FTP_HTML_INTEGRATION_ENABLED = 'true';
+      const subject = createSubject(sha256(oldHtml), {
+        realRenderer: true,
+        serviceSeo: {
+          seo_title: 'Estores em Lisboa | Tecnicos 24h & Garantia',
+          seo_description: 'Assistencia em Lisboa com garantia.',
+        },
+        content: {
+          city: 'Oeiras',
+          main_keyword: 'Reparacao de Estores em Oeiras',
+          render_mode: renderMode,
+          html:
+            renderMode === 'fragment'
+              ? '<h1>Reparacao de Estores em Oeiras</h1>'
+              : '<!DOCTYPE html><html><head><title>Titulo antigo</title></head><body><main></main><h1>Reparacao de Estores em Oeiras</h1><footer>Footer</footer></body></html>',
+        },
+        remotePage: {
+          remote_path: 'reparacao-de-estores-em-oeiras.html',
+          public_url:
+            'https://urgentereparacoes.pt/reparacao-de-estores-em-oeiras.html',
+          active_template_version_id: 'template-1',
+        },
+      });
+      await subject.service.publish('content-1');
+      const uploaded = subject.remoteClient.files
+        .get('reparacao-de-estores-em-oeiras.html')!
+        .toString('utf8');
+      const document = parse(uploaded);
+      const head = document.querySelector('head')!;
+      expect(head.querySelectorAll('title')).toHaveLength(1);
+      expect(head.querySelector('title')?.textContent).toBe(
+        'Estores em Oeiras | Tecnicos 24h & Garantia',
+      );
+      for (const selector of [
+        'meta[property="og:title"]',
+        'meta[name="twitter:title"]',
+      ]) {
+        expect(head.querySelector(selector)?.getAttribute('content')).toBe(
+          'Estores em Oeiras | Tecnicos 24h & Garantia',
+        );
+      }
+      expect(
+        head.querySelector('meta[name="description"]')?.getAttribute('content'),
+      ).toBe('Assistencia em Oeiras com garantia.');
+      expect(
+        head.querySelector('link[rel="canonical"]')?.getAttribute('href'),
+      ).toBe(
+        'https://urgentereparacoes.pt/reparacao-de-estores-em-oeiras.html',
+      );
+      expect(document.querySelector('h1')?.text).toBe(
+        'Reparacao de Estores em Oeiras',
+      );
+      expect(subject.updates.contents).toHaveBeenCalledWith(
+        expect.objectContaining({ html: uploaded, status: 'published' }),
+      );
+    },
+  );
 
   it('blocks publish while FTP_HTML_INTEGRATION_ENABLED is not true', async () => {
     process.env.FTP_HTML_INTEGRATION_ENABLED = 'false';
@@ -287,7 +386,8 @@ describe('FtpHtmlPublisherService', () => {
         status: 'published',
         render_mode: 'full_document',
         deployment_status: 'published',
-        external_page_url: 'https://urgentreparacoes.pt/reparacao-de-estores.html',
+        external_page_url:
+          'https://urgentreparacoes.pt/reparacao-de-estores.html',
       }),
     );
     expect(subject.renderer.applySeo).toHaveBeenCalledWith(
