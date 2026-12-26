@@ -29,3 +29,7 @@ PostgreSQL/filesystem migration; no main-branch push is needed for this test.
 To test an update, commit and push to `server-test`, wait for its Actions run, then
 check `http://pseo.localhost/api/version` against the commit SHA. The local agent
 polls every 60 seconds while the PC and Docker are running.
+
+The initial GHCR release was verified locally. This documentation-only follow-up
+commit exercises the same automatic path without changing application behavior;
+the running revision must still advance to the new commit on both services.
