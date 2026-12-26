@@ -153,7 +153,7 @@ export function ContentSectionsPanel({
         <span className="text-xs text-gray-400">{sections.length} itens</span>
       </div>
 
-      <div className="grid max-h-44 grid-cols-2 gap-1 overflow-y-auto">
+      <div className="grid grid-cols-2 gap-1">
         {sections.map((section) => (
           <button
             key={section.id}

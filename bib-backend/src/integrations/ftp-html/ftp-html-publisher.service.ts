@@ -12,6 +12,8 @@ import { RemoteFileClient } from './remote-file-client';
 import { FtpHtmlDocumentRenderer } from './ftp-html-document-renderer.service';
 import { normalizeRemotePath } from './ftp-path';
 import { slugify } from '../../common/slug';
+import { Service } from '../../services/services.service';
+import { resolveFtpSeo } from './ftp-html-seo';
 
 interface FtpRemotePageRow {
   id: string;
@@ -255,14 +257,34 @@ export class FtpHtmlPublisherService implements ContentPublisher {
       throw new BadRequestException('Conteudo FTP sem HTML para publicar.');
     }
 
+    // Resolve again at publication time so drafts use the latest service settings.
+    let serviceSeo: Pick<Service, 'seo_title' | 'seo_description'> | null =
+      null;
+    if (content.service_id) {
+      const { data, error } = await this.supabase
+        .getClient()
+        .from('services')
+        .select('seo_title, seo_description')
+        .eq('id', content.service_id)
+        .eq('site_id', content.site_id!)
+        .maybeSingle();
+      if (error) throw new BadRequestException(error.message);
+      serviceSeo = data;
+    }
+    const seo = {
+      ...resolveFtpSeo(
+        serviceSeo,
+        content.main_keyword,
+        content.meta_description,
+        content.city,
+      ),
+      canonicalUrl: remotePage.public_url,
+    };
+
     if (content.render_mode === 'full_document') {
       this.assertNoPreviewArtifacts(content.html);
       return this.renderer.applyContentLayout(
-        this.renderer.applySeo(content.html, {
-          title: content.main_keyword,
-          description: content.meta_description,
-          canonicalUrl: remotePage.public_url,
-        }),
+        this.renderer.applySeo(content.html, seo),
       );
     }
 
@@ -274,11 +296,7 @@ export class FtpHtmlPublisherService implements ContentPublisher {
     const html = this.renderer.render({
       template,
       fragmentHtml: content.html,
-      seo: {
-        title: content.main_keyword,
-        description: content.meta_description,
-        canonicalUrl: remotePage.public_url,
-      },
+      seo,
     });
     this.assertNoPreviewArtifacts(html);
     return html;

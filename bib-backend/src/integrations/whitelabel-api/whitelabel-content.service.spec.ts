@@ -73,6 +73,29 @@ const input = {
 } as never;
 
 describe('WhitelabelContentService module orchestration', () => {
+  it('uses identical module prompts for full-page and hybrid local-context generation', async () => {
+    const ai = jest.fn(async (_system: string, user: string) => {
+      if (user.includes('base textual')) return shellResponse;
+      const module = WHITELABEL_MODULES.find((m) => user.includes(m.title))!;
+      return longBlocks(module.display_title);
+    });
+    const subject = createSubject(ai);
+    const config = input as unknown as Parameters<
+      typeof subject.generateTemplate
+    >[0];
+    await subject.generateTemplate(config);
+    const full = ai.mock.calls.find((call) => call[1].includes('Modulo 12 -'))!;
+    ai.mockClear();
+    const generated = await subject.generateLocalContext(
+      config.service,
+      config.site,
+      config.baseCity!,
+    );
+    expect(generated.value.length).toBeGreaterThan(1);
+    expect(ai).toHaveBeenCalledTimes(1);
+    expect(ai).toHaveBeenCalledWith(...full);
+  });
+
   it('limits module generation to five concurrent calls and preserves order', async () => {
     let active = 0;
     let maxActive = 0;

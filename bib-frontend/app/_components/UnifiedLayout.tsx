@@ -522,7 +522,7 @@ export function UnifiedLayout({ initialContent }: Props) {
   return (
     <div className="flex h-full overflow-hidden">
       {sidebarOpen && (
-        <aside className="flex w-[400px] shrink-0 flex-col overflow-hidden border-r border-gray-200 bg-white">
+        <aside className="flex min-h-0 w-[400px] shrink-0 flex-col overflow-y-auto border-r border-gray-200 bg-white">
           <div className="flex h-12 shrink-0 items-center justify-between border-b border-gray-200 px-5">
             <div className="flex items-center gap-2">
               <Link
@@ -687,7 +687,7 @@ export function UnifiedLayout({ initialContent }: Props) {
             </div>
           )}
 
-          <div className="flex-1 overflow-y-auto px-5 py-4">
+          <div className="shrink-0 px-5 py-4">
             {content && (
               <div className="mb-4">
                 <ContentSectionsPanel

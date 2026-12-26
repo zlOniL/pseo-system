@@ -254,20 +254,13 @@ export class GenerationService {
     const config = getSectionVolumeConfig();
 
     const generateSection = async (sectionKey: HtmlSectionKey): Promise<void> => {
-      const targetWords = sectionTargetWords(sectionKey, minWords, config);
-      const minimumWords = sectionMinimumWords(sectionKey, minWords, config);
-      const maximumWords = sectionMaximumWords(sectionKey, minWords, config);
       const startedAt = Date.now();
-      const html = await this.generateWpSectionWithRepair({
+      const html = await this.generateHtmlSection(
         dto,
-        feedback,
         sectionKey,
-        targetWords,
-        minimumWords,
-        maximumWords,
-        generatedSummary: this.parallelSectionSummary(sectionKey),
+        feedback,
         promptContext,
-      });
+      );
       sections[sectionKey] = html;
       this.logger.log(
         `Generated WP section ${sectionKey} (${this.countVisibleWords(html)} words) in ${Date.now() - startedAt}ms`,
@@ -317,6 +310,26 @@ export class GenerationService {
       `[PERF] html_sections_done service=${dto.service} words=${finalWords} duration_ms=${Date.now() - totalStartedAt}`,
     );
     return html;
+  }
+
+  async generateHtmlSection(
+    dto: GenerateDto,
+    sectionKey: HtmlSectionKey,
+    feedback?: string,
+    promptContext = this.promptContext.resolve({ service: dto.service }),
+  ): Promise<string> {
+    const minWords = dto.min_words ?? 5000;
+    const config = getSectionVolumeConfig();
+    return this.generateWpSectionWithRepair({
+      dto,
+      feedback,
+      sectionKey,
+      promptContext,
+      targetWords: sectionTargetWords(sectionKey, minWords, config),
+      minimumWords: sectionMinimumWords(sectionKey, minWords, config),
+      maximumWords: sectionMaximumWords(sectionKey, minWords, config),
+      generatedSummary: this.parallelSectionSummary(sectionKey),
+    });
   }
 
   private async generateWpSection(input: {

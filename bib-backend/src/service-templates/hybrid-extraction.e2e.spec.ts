@@ -68,26 +68,14 @@ describe('hybrid generation after template section extraction', () => {
     expect(extractedRows.get('intro')).toContain('PRIMEIRO PARÁGRAFO');
     expect(extractedRows.get('intro')).toContain('SEGUNDO PARÁGRAFO');
 
-    const ai = {
-      generateText: jest
+    const hybrid = new HybridService({} as never);
+    const generation = {
+      generateHtmlSection: jest
         .fn()
-        .mockResolvedValueOnce(
-          JSON.stringify({
-            values: {
-              s0: 'Contexto Local em Carcavelos',
-              s1: 'Atendimento técnico em Carcavelos.',
-            },
-            geography_valid: true,
-          }),
-        )
-        .mockResolvedValueOnce(JSON.stringify({ valid: true, issue: '' })),
+        .mockResolvedValue(
+          '<h4>Contexto Local em Carcavelos</h4><p>Atendimento técnico em Carcavelos.</p>',
+        ),
     };
-    const hybrid = new HybridService(
-      {} as never,
-      ai as never,
-      { findRegion: () => 'Grande Lisboa' } as never,
-      { research: jest.fn().mockResolvedValue([]) } as never,
-    );
     const rows = SECTION_KEYS.map(
       (key, index) =>
         ({
@@ -131,6 +119,7 @@ describe('hybrid generation after template section extraction', () => {
       { html: async (html: string) => html } as never,
       {} as never,
       hybrid,
+      generation as never,
     );
 
     await assembler.assemble({
@@ -167,6 +156,6 @@ describe('hybrid generation after template section extraction', () => {
     expect(savedContents.save.mock.calls[0][0].video_url).toBe(
       'https://video.test/demo.mp4',
     );
-    expect(ai.generateText).toHaveBeenCalledTimes(2);
+    expect(generation.generateHtmlSection).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,6 +1,60 @@
 import { QueueWorker } from './queue.worker';
+import { aiModelSelection } from '../ai/ai-model-selection';
 
 describe('QueueWorker', () => {
+  it.each(['ai', 'hybrid'])(
+    'restores the saved GLM selection for a %s page job',
+    async (mode) => {
+      const generate = jest.fn(async () => {
+        await Promise.resolve();
+        expect(aiModelSelection.selected()).toBe('z-ai/glm-5.3-flash');
+        return { id: 'new-content' };
+      });
+      const worker = new QueueWorker(
+        {
+          heartbeat: async () => true,
+          markDone: jest.fn(),
+          markFailed: jest.fn(),
+        } as never,
+        {
+          findById: async () => ({
+            id: 's',
+            name: 'Janelas',
+            images: [],
+            related_services: [],
+          }),
+        } as never,
+        { generate } as never,
+        {} as never,
+        { assemble: generate } as never,
+        {} as never,
+        { findByServiceAndCity: async () => [] } as never,
+        {} as never,
+        {} as never,
+        {
+          withQueueClaim: (_claim: unknown, work: () => Promise<unknown>) =>
+            work(),
+        } as never,
+      );
+      const process = worker as unknown as {
+        processItem: (item: unknown) => Promise<void>;
+      };
+      await process.processItem({
+        id: 'job',
+        service_id: 's',
+        city: 'Faro',
+        mode,
+        claim_token: 'claim',
+        payload: { ai_model: 'z-ai/glm-5.3-flash' },
+      });
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(aiModelSelection.selected()).toBeUndefined();
+    },
+  );
+
+  const originalAiConcurrency = process.env.QUEUE_CONCURRENCY_AI;
+  const originalTemplateConcurrency = process.env.QUEUE_CONCURRENCY_TEMPLATE;
+  const originalLibraryConcurrency = process.env.QUEUE_CONCURRENCY_LIBRARY;
   const originalWorkerEnabled = process.env.QUEUE_WORKER_ENABLED;
 
   beforeEach(() => {

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { LocalityLinksService } from '../../cities/locality-links.service';
 import { AiService } from '../../ai/ai.service';
 import { Service } from '../../services/services.service';
@@ -95,45 +95,9 @@ export class WhitelabelContentService {
     this.logger.log(
       `[PERF] whitelabel_generation_start service=${input.service.name} city=${input.baseCity ?? 'main'} concurrency=${this.moduleConcurrency()}`,
     );
-    const issues: WhitelabelGenerationIssue[] = [];
-    let blueprints: Record<string, unknown> = {};
-    try {
-      blueprints = await this.getBlueprintContext(input.site);
-    } catch (error) {
-      const message = (error as Error).message;
-      issues.push({
-        section_key: 'blueprints',
-        severity: 'warning',
-        code: 'generation_error',
-        message: `Blueprints indisponiveis; geracao continuou sem esse contexto: ${message}`,
-        attempts: 1,
-      });
-      this.logger.warn(`Blueprint context skipped: ${message}`);
-    }
+    const { issues, blueprints, externalReferences } =
+      await this.prepareGenerationContext(input);
     const minWords = input.service.min_words ?? 5000;
-    let externalReferences: VerifiedExternalReference[] = [];
-    const linksStartedAt = Date.now();
-    try {
-      externalReferences = await this.externalLinks.research({
-        service: input.service.name,
-        city: input.baseCity,
-        isMainPage: input.isMainPage,
-        serviceNotes: input.dto.service_notes ?? input.service.service_notes,
-      });
-    } catch (error) {
-      const message = (error as Error).message;
-      issues.push({
-        section_key: 'external_link_research',
-        severity: 'warning',
-        code: 'external_links',
-        message: `Pesquisa de links externos ignorada: ${message}`,
-        attempts: 1,
-      });
-      this.logger.warn(`External link research skipped: ${message}`);
-    }
-    this.logger.log(
-      `[PERF] whitelabel_link_research_done service=${input.service.name} references=${externalReferences.length} duration_ms=${Date.now() - linksStartedAt}`,
-    );
 
     let shell: ReturnType<typeof parseGeneratedShell>;
     const shellStartedAt = Date.now();
@@ -221,6 +185,87 @@ export class WhitelabelContentService {
       `[PERF] whitelabel_generation_done service=${input.service.name} city=${input.baseCity ?? 'main'} words=${wordCount} issues=${issues.length} duration_ms=${Date.now() - totalStartedAt}`,
     );
     return { generated: normalized, contentJson, sections, issues };
+  }
+
+  private async prepareGenerationContext(input: {
+    service: Service;
+    site: Site;
+    dto: GenerateTemplateDto;
+    baseCity: string | null;
+    isMainPage: boolean;
+  }) {
+    const issues: WhitelabelGenerationIssue[] = [];
+    let blueprints: Record<string, unknown> = {};
+    try {
+      blueprints = await this.getBlueprintContext(input.site);
+    } catch (error) {
+      const message = (error as Error).message;
+      issues.push({
+        section_key: 'blueprints',
+        severity: 'warning',
+        code: 'generation_error',
+        message: `Blueprints indisponiveis; geracao continuou sem esse contexto: ${message}`,
+        attempts: 1,
+      });
+      this.logger.warn(`Blueprint context skipped: ${message}`);
+    }
+    let externalReferences: VerifiedExternalReference[] = [];
+    const linksStartedAt = Date.now();
+    try {
+      externalReferences = await this.externalLinks.research({
+        service: input.service.name,
+        city: input.baseCity,
+        isMainPage: input.isMainPage,
+        serviceNotes: input.dto.service_notes ?? input.service.service_notes,
+      });
+    } catch (error) {
+      const message = (error as Error).message;
+      issues.push({
+        section_key: 'external_link_research',
+        severity: 'warning',
+        code: 'external_links',
+        message: `Pesquisa de links externos ignorada: ${message}`,
+        attempts: 1,
+      });
+      this.logger.warn(`External link research skipped: ${message}`);
+    }
+    this.logger.log(
+      `[PERF] whitelabel_link_research_done service=${input.service.name} references=${externalReferences.length} duration_ms=${Date.now() - linksStartedAt}`,
+    );
+
+    return { issues, blueprints, externalReferences };
+  }
+
+  async generateLocalContext(service: Service, site: Site, city: string) {
+    const input = {
+      service,
+      site,
+      dto: {} as GenerateTemplateDto,
+      baseCity: city,
+      isMainPage: false,
+    };
+    const { issues, blueprints, externalReferences } =
+      await this.prepareGenerationContext(input);
+    const module = WHITELABEL_MODULES.find(
+      (m) => m.key === 'modulo_12_zonas_contexto_local',
+    )!;
+    const result = await this.generateModule({
+      ...input,
+      blueprints,
+      externalReferences,
+      module,
+      targetWords: this.targetWordsPerModule(service.min_words ?? 5000),
+    });
+    if (!result.blocks)
+      throw new BadRequestException(
+        result.issue?.message ?? 'Contexto local inválido.',
+      );
+    return {
+      value: result.blocks,
+      warnings: [...issues, ...(result.issue ? [result.issue] : [])].map(
+        (issue) => issue.message,
+      ),
+    };
   }
 
   private async generateShell(
