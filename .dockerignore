@@ -1,0 +1,9 @@
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/.env*
+**/*.csv
+**/*.zip
+**/*.log
+.git

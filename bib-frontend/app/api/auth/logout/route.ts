@@ -5,7 +5,7 @@ export async function POST() {
   const response = NextResponse.json({ ok: true });
   response.cookies.set(SESSION_COOKIE, '', {
     httpOnly: true,
-    secure: true,
+    secure: process.env.AUTH_COOKIE_SECURE !== 'false',
     sameSite: 'strict',
     maxAge: 0,
     path: '/',

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Geist } from "next/font/google";
 import { Toaster } from "sonner";
 import LogoutButton from "./_components/LogoutButton";
 import { GenerationProvider } from "./_components/GenerationProvider";
@@ -11,7 +10,6 @@ import AiModelSelector from "./_components/AiModelSelector";
 import OpenRouterBalance from "./_components/OpenRouterBalance";
 import "./globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "BIB SEO Engine",
@@ -20,7 +18,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt" className={`${geistSans.variable} h-full antialiased`}>
+    <html lang="pt" className="h-full antialiased">
       <body className="h-full flex flex-col bg-white text-gray-800" suppressHydrationWarning>
         <nav className="shrink-0 bg-white border-b border-gray-200 px-6 h-14 flex items-center gap-6">
           <span className="font-semibold text-gray-900 text-sm tracking-tight">BIB SEO Engine</span>

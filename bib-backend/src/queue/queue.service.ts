@@ -4,9 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
-import { SupabaseService } from '../common/supabase.service';
-import { DbCountResult, DbResult } from '../common/supabase.types';
+import { DatabaseService } from '../common/database.service';
+import { DbCountResult, DbResult } from '../common/database.types';
 import { Content, ContentsService } from '../contents/contents.service';
 import { GenerateTemplateDto } from '../services/dto/generate-template.dto';
 
@@ -92,18 +91,22 @@ const QUEUE_SUMMARY_COLUMNS =
 @Injectable()
 export class QueueService {
   constructor(
-    private readonly supabase: SupabaseService,
+    private readonly supabase: DatabaseService,
     private readonly contents: ContentsService,
     private readonly credits: OpenRouterCreditsService,
   ) {}
 
-  async saveHybridState(id: string, state: HybridManifest): Promise<void> {
-    const { error } = await this.supabase
+  async saveHybridState(id: string, claimToken: string, state: HybridManifest): Promise<void> {
+    const { data, error } = await this.supabase
       .getClient()
       .from('queue')
       .update({ hybrid_state: state })
-      .eq('id', id);
+      .eq('id', id)
+      .eq('status', 'processing')
+      .eq('claim_token', claimToken)
+      .select('id');
     if (error) throw new BadRequestException(error.message);
+    if (!data?.length) throw new NotFoundException('A atribuição do trabalho expirou.');
   }
 
   async enqueue(
@@ -136,44 +139,9 @@ export class QueueService {
       );
     }
 
-    // Remove failed and done items so they can be re-queued fresh
-    await this.supabase
-      .getClient()
-      .from('queue')
-      .delete()
-      .eq('service_id', serviceId)
-      .eq('job_type', 'page')
-      .in('city', cities)
-      .in('status', ['failed', 'done']);
-
-    const { data: activeItems, error: activeItemsError } = (await this.supabase
-      .getClient()
-      .from('queue')
-      .select('city')
-      .eq('service_id', serviceId)
-      .eq('job_type', 'page')
-      .in('city', cities)
-      .in('status', ['pending', 'processing'])) as DbResult<
-      Array<{ city: string }>
-    >;
-
-    if (activeItemsError)
-      throw new BadRequestException(activeItemsError.message);
-
-    const activeCities = new Set(activeItems?.map((item) => item.city) ?? []);
-    const existingCities = new Set(
-      (await this.findExistingPages(serviceId, cities)).map((content) =>
-        content.city.trim(),
-      ),
-    );
-    const citiesToEnqueue =
-      existing === 'skip'
-        ? cities.filter((city) => !existingCities.has(city))
-        : cities;
-
-    const rows = citiesToEnqueue
-      .filter((city) => !activeCities.has(city))
-      .map((city) => ({
+    const rows = [...new Set(cities.map((city) => city.trim()).filter(Boolean))]
+      .map((city, position) => ({
+        batch_position: position,
         service_id: serviceId,
         site_id: service?.site_id ?? null,
         city,
@@ -193,9 +161,7 @@ export class QueueService {
 
     const { data, error } = (await this.supabase
       .getClient()
-      .from('queue')
-      .insert(rows)
-      .select()) as DbResult<QueueItem[]>;
+      .rpc('enqueue_locality_pages', { p_rows: rows })) as DbResult<QueueItem[]>;
 
     if (error) throw new BadRequestException(error.message);
     return data ?? [];
@@ -251,7 +217,7 @@ export class QueueService {
       }
     }
 
-    const rows = templates.map((template) => {
+    const rows = templates.map((template, position) => {
       const isMainPage = template.is_main_page ?? false;
       const city = isMainPage ? null : template.base_city?.trim() || 'Lisboa';
       return {
@@ -260,6 +226,7 @@ export class QueueService {
         city,
         status: 'pending',
         job_type: 'template' as const,
+        batch_position: position,
         // The column remains non-null for backwards compatibility with page jobs.
         mode: 'ai' as const,
         template_id: template.template_id ?? null,
@@ -287,100 +254,14 @@ export class QueueService {
     return data ?? [];
   }
 
-  async pickNext(): Promise<QueueItem | null> {
+  async pickAndClaim(): Promise<QueueItem | null> {
     const { data, error } = (await this.supabase
       .getClient()
-      .from('queue')
-      .select()
-      .eq('status', 'pending')
-      .order('created_at', { ascending: true })
-      .limit(1)
+      .rpc('claim_next_queue_item')
+      .abortSignal(AbortSignal.timeout(10_000))
       .maybeSingle()) as DbResult<QueueItem>;
-
     if (error) throw new BadRequestException(error.message);
     return data;
-  }
-
-  async pickAndClaim(
-    mode: 'ai' | 'template' | 'library' | 'hybrid',
-    jobType: QueueJobType = 'page',
-  ): Promise<QueueItem | null> {
-    const modeFilter =
-      mode === 'ai' ? 'mode.eq.ai,mode.is.null' : `mode.eq.${mode}`;
-
-    const { data: item } = (await this.supabase
-      .getClient()
-      .from('queue')
-      .select()
-      .eq('status', 'pending')
-      .eq('job_type', jobType)
-      .or(modeFilter)
-      .order('created_at', { ascending: true })
-      .limit(1)
-      .maybeSingle()) as DbResult<QueueItem>;
-
-    if (!item) return null;
-
-    const now = new Date().toISOString();
-    const { data: claimed } = (await this.supabase
-      .getClient()
-      .from('queue')
-      .update({
-        status: 'processing',
-        started_at: now,
-        heartbeat_at: now,
-        claim_token: randomUUID(),
-        attempts: item.attempts + 1,
-      })
-      .eq('id', item.id)
-      .eq('status', 'pending')
-      .select()
-      .maybeSingle()) as DbResult<QueueItem>;
-
-    return claimed ?? null;
-  }
-
-  async hasPending(
-    mode?: 'ai' | 'template' | 'library' | 'hybrid',
-    jobType: QueueJobType = 'page',
-  ): Promise<boolean> {
-    let query = this.supabase
-      .getClient()
-      .from('queue')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'pending')
-      .eq('job_type', jobType);
-
-    if (mode) {
-      query =
-        mode === 'ai'
-          ? query.or('mode.eq.ai,mode.is.null')
-          : query.eq('mode', mode);
-    }
-
-    const { count, error } = (await query) as DbCountResult<null>;
-    if (error) throw new BadRequestException(error.message);
-    return (count ?? 0) > 0;
-  }
-
-  async markProcessing(id: string): Promise<void> {
-    // First read current attempts
-    const { data: row } = (await this.supabase
-      .getClient()
-      .from('queue')
-      .select('attempts')
-      .eq('id', id)
-      .single()) as DbResult<{ attempts: number | null }>;
-
-    await this.supabase
-      .getClient()
-      .from('queue')
-      .update({
-        status: 'processing',
-        started_at: new Date().toISOString(),
-        attempts: (row?.attempts ?? 0) + 1,
-      })
-      .eq('id', id);
   }
 
   async markDone(
@@ -426,33 +307,13 @@ export class QueueService {
     if (data?.length) void this.credits.refreshAfterQueueItem();
   }
 
-  async recoverStuckProcessing(): Promise<void> {
-    const staleBefore = new Date(Date.now() - 20 * 60 * 1000).toISOString();
-    await this.supabase
-      .getClient()
-      .from('queue')
-      .update({
-        status: 'pending',
-        started_at: null,
-        heartbeat_at: null,
-        claim_token: null,
-      })
-      .eq('status', 'processing')
-      .lt('heartbeat_at', staleBefore);
-  }
-
   async heartbeat(id: string, claimToken: string): Promise<boolean> {
-    const { data, error } = (await this.supabase
-      .getClient()
-      .from('queue')
-      .update({ heartbeat_at: new Date().toISOString() })
-      .eq('id', id)
-      .eq('status', 'processing')
-      .eq('claim_token', claimToken)
-      .select('id')
-      .maybeSingle()) as DbResult<{ id: string }>;
+    const { data, error } = (await this.supabase.getClient().rpc('renew_queue_claim', {
+      p_job_id: id,
+      p_claim_token: claimToken,
+    }).abortSignal(AbortSignal.timeout(10_000))) as DbResult<boolean>;
     if (error) throw new BadRequestException(error.message);
-    return Boolean(data);
+    return data === true;
   }
 
   async findByService(serviceId: string): Promise<QueueItem[]> {
@@ -461,7 +322,9 @@ export class QueueService {
       .from('queue')
       .select(QUEUE_SUMMARY_COLUMNS)
       .eq('service_id', serviceId)
-      .order('created_at', { ascending: true })) as DbResult<QueueItem[]>;
+      .order('created_at', { ascending: true })
+      .order('batch_position', { ascending: true })
+      .order('id', { ascending: true })) as DbResult<QueueItem[]>;
 
     if (error) throw new BadRequestException(error.message);
     return data as QueueItem[];
@@ -502,14 +365,14 @@ export class QueueService {
       .select(QUEUE_SUMMARY_COLUMNS)
       .range(fromIndex, toIndex);
 
-    query = resolvedFilters.queue_order
-      ? query
-          // Active work must remain visible even when its original queue entry is old.
-          .order('status', { ascending: false })
-          .order('created_at', { ascending: false })
-      : query
-          .order('status', { ascending: false })
-          .order('created_at', { ascending: false });
+    query = query
+      .order('status', { ascending: false })
+      .order('created_at', { ascending: Boolean(resolvedFilters.queue_order) });
+    if (resolvedFilters.queue_order) {
+      query = query
+        .order('batch_position', { ascending: true, nullsFirst: false })
+        .order('id', { ascending: true });
+    }
 
     query = this.applyFilters(query, resolvedFilters);
 
@@ -626,6 +489,8 @@ export class QueueService {
           heartbeat_at: null,
           claim_token: null,
           ai_call_count: 0,
+          recovery_count: 0,
+          imported_history: false,
         })
         .in('id', ids.slice(i, i + SUPABASE_IN_CHUNK_SIZE))
         .eq('status', 'failed')
@@ -643,6 +508,7 @@ export class QueueService {
       .getClient()
       .from('queue')
       .update({
+        imported_history: false,
         status: 'pending',
         error: null,
         started_at: null,
@@ -650,6 +516,7 @@ export class QueueService {
         heartbeat_at: null,
         claim_token: null,
         ai_call_count: 0,
+        recovery_count: 0,
       })
       .eq('id', id)
       .eq('status', 'failed')

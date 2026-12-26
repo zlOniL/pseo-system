@@ -4,8 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseService } from '../common/supabase.service';
-import { DbCountResult, DbError, DbResult } from '../common/supabase.types';
+import { DatabaseService } from '../common/database.service';
+import { DbCountResult, DbError, DbResult } from '../common/database.types';
 import { slugify } from '../common/slug';
 import { CreateServiceDto } from './dto/create-service.dto';
 import { UpdateServiceDto } from './dto/update-service.dto';
@@ -37,7 +37,7 @@ export interface Service {
 @Injectable()
 export class ServicesService {
   constructor(
-    private readonly supabase: SupabaseService,
+    private readonly supabase: DatabaseService,
     private readonly media: MediaService,
   ) {}
 

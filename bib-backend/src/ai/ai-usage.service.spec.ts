@@ -1,9 +1,9 @@
-import { SupabaseService } from '../common/supabase.service';
+import { DatabaseService } from '../common/database.service';
 import { AiUsageService } from './ai-usage.service';
 
 describe('AiUsageService', () => {
   it('prices cached input at the configured discounted rate', () => {
-    const service = new AiUsageService({} as SupabaseService);
+    const service = new AiUsageService({} as DatabaseService);
     const estimate = (
       service as unknown as {
         estimateCost: (event: {

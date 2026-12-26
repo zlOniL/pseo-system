@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { AiService } from '../../ai/ai.service';
-import { SupabaseService } from '../../common/supabase.service';
+import { DatabaseService } from '../../common/database.service';
 import {
   ExternalReferenceCandidate,
   ExternalReferenceModule,
@@ -53,7 +53,7 @@ export class ExternalLinkResearchService {
 
   constructor(
     private readonly ai: AiService,
-    private readonly supabase: SupabaseService,
+    private readonly supabase: DatabaseService,
   ) {}
 
   async research(input: {

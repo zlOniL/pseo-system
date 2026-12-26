@@ -1,7 +1,7 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
-import { SupabaseService } from '../common/supabase.service';
+import { DatabaseService } from '../common/database.service';
 import { aiModelSelection } from './ai-model-selection';
 
 export type AiUsageCall = {
@@ -45,7 +45,7 @@ export class AiUsageService {
   private readonly storage = new AsyncLocalStorage<AiUsageScope>();
   private telemetryAvailable = true;
 
-  constructor(private readonly supabase: SupabaseService) {}
+  constructor(private readonly supabase: DatabaseService) {}
 
   async run<T>(
     input: {
@@ -231,7 +231,7 @@ export class AiUsageService {
     return {
       cost: events.reduce((sum, event) => sum + Number(event.estimated_cost_usd ?? 0), 0),
       costSource,
-      models: [...new Set(events.map((event) => event.model).filter(Boolean))],
+      models: [...new Set<string>(events.map((event: { model: string }) => event.model).filter(Boolean))],
       cacheSavings: events.reduce(
         (sum, event) => sum + Number(event.estimated_cache_savings_usd ?? 0),
         0,

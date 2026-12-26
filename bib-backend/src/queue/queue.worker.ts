@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { QueueService, QueueItem } from './queue.service';
 import { ServicesService, Service } from '../services/services.service';
 import { GenerationService } from '../generation/generation.service';
@@ -11,20 +11,18 @@ import { buildLocalKeyword } from '../common/location-preposition';
 import { ServiceTemplatesController } from '../service-templates/service-templates.controller';
 import { AiUsageService } from '../ai/ai-usage.service';
 import { aiModelSelection } from '../ai/ai-model-selection';
+import { queuedContent } from '../contents/queued-content';
+
+const POLL_MS = 15_000;
+const HEARTBEAT_MS = 15_000;
+const MAX_RUNTIME_MS = 45 * 60_000;
 
 @Injectable()
-export class QueueWorker implements OnModuleInit {
+export class QueueWorker implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(QueueWorker.name);
   private isRunning = false;
-  private rerunRequested = false;
-
-  private readonly concurrency = {
-    ai: parseInt(process.env.QUEUE_CONCURRENCY_AI ?? '1'),
-    template: parseInt(process.env.QUEUE_CONCURRENCY_TEMPLATE ?? '8'),
-    library: parseInt(process.env.QUEUE_CONCURRENCY_LIBRARY ?? '10'),
-    hybrid: Math.max(1, Number(process.env.QUEUE_CONCURRENCY_HYBRID) || 1),
-    templateGeneration: 1,
-  };
+  private stopping = false;
+  private poll?: ReturnType<typeof setInterval>;
 
   constructor(
     private readonly queue: QueueService,
@@ -39,76 +37,86 @@ export class QueueWorker implements OnModuleInit {
     private readonly aiUsage: AiUsageService,
   ) {}
 
-  onModuleInit() {
+  onModuleInit(): void {
     if (!this.isEnabled()) {
       this.logger.log('Queue worker disabled by QUEUE_WORKER_ENABLED.');
       return;
     }
 
-    void this.queue.recoverStuckProcessing().then(() => {
-      void this.processQueue();
-    });
+    this.poll = setInterval(() => void this.processQueue(), POLL_MS);
+    this.poll.unref();
+    void this.processQueue();
+  }
+
+  onModuleDestroy(): void {
+    this.stopping = true;
+    clearInterval(this.poll);
   }
 
   async processQueue(): Promise<void> {
-    if (!this.isEnabled()) return;
-    if (this.isRunning) {
-      this.rerunRequested = true;
-      return;
-    }
+    if (!this.isEnabled() || this.isRunning || this.stopping) return;
     this.isRunning = true;
-
-    const spawn = (mode: 'ai' | 'template' | 'library' | 'hybrid', n: number) =>
-      Array.from({ length: n }, () => this.runWorkerLoop(mode));
-
     try {
-      do {
-        this.rerunRequested = false;
-        await Promise.all([
-          ...spawn('ai', this.concurrency.ai),
-          ...spawn('template', this.concurrency.template),
-          ...spawn('library', this.concurrency.library),
-          ...spawn('hybrid', this.concurrency.hybrid),
-          ...Array.from({ length: this.concurrency.templateGeneration }, () =>
-            this.runTemplateGenerationLoop(),
-          ),
-        ]);
-      } while (this.rerunRequested);
+      while (!this.stopping) {
+        const item = await this.queue.pickAndClaim();
+        if (!item) break;
+        await this.runClaim(item);
+      }
+    } catch (error) {
+      this.logger.error(`Queue poll failed: ${this.userFacingError(error)}`);
     } finally {
       this.isRunning = false;
-      this.logger.log('Queue vazia — todos os workers terminaram.');
     }
   }
 
-  private async runWorkerLoop(
-    mode: 'ai' | 'template' | 'library' | 'hybrid',
-  ): Promise<void> {
-    while (true) {
-      const item = await this.queue.pickAndClaim(mode);
-      if (!item) {
-        if (!(await this.queue.hasPending(mode))) break;
-        await new Promise((r) => setTimeout(r, 100));
-        continue;
+  private async runClaim(item: QueueItem): Promise<void> {
+    const controller = new AbortController();
+    const claim = { jobId: item.id, claimToken: item.claim_token!, signal: controller.signal };
+    const deadline = setTimeout(
+      () => controller.abort(new Error('O trabalho excedeu o prazo de execução.')),
+      MAX_RUNTIME_MS,
+    );
+    deadline.unref();
+    let renewing = false;
+    const heartbeat = setInterval(async () => {
+      if (renewing || this.stopping) return;
+      renewing = true;
+      try {
+        if (!(await this.queue.heartbeat(item.id, claim.claimToken))) {
+          controller.abort(new Error('A atribuição do trabalho expirou.'));
+        }
+      } catch (error) {
+        this.logger.warn(`Queue heartbeat failed for ${item.id}: ${this.userFacingError(error)}`);
+      } finally {
+        renewing = false;
       }
-      await this.processItem(item);
-    }
-  }
+    }, HEARTBEAT_MS);
+    heartbeat.unref();
 
-  private async runTemplateGenerationLoop(): Promise<void> {
-    while (true) {
-      const item = await this.queue.pickAndClaim('ai', 'template');
-      if (!item) {
-        if (!(await this.queue.hasPending(undefined, 'template'))) break;
-        await new Promise((r) => setTimeout(r, 100));
-        continue;
+    try {
+      const interrupted = new Promise<void>((resolve) => {
+        claim.signal.addEventListener('abort', () => resolve(), { once: true });
+      });
+      const work = queuedContent.run(claim, () =>
+        item.job_type === 'template' ? this.processTemplateItem(item) : this.processItem(item),
+      );
+      await Promise.race([work, interrupted]);
+      if (claim.signal.aborted) {
+        this.logger.warn(`Queue job interrupted: ${item.id}`);
       }
-      await this.processTemplateItem(item);
+    } finally {
+      clearTimeout(deadline);
+      clearInterval(heartbeat);
     }
   }
 
   private async processTemplateItem(item: QueueItem): Promise<void> {
     const startedAt = Date.now();
     try {
+      if (item.content_id && item.template_id) {
+        await this.queue.markDone(item.id, item.content_id, item.claim_token!, item.template_id);
+        return;
+      }
       const payload = item.payload;
       if (!payload) throw new Error('Job de template sem payload.');
       const result = await aiModelSelection.run(payload.ai_model, () =>
@@ -139,6 +147,11 @@ export class QueueWorker implements OnModuleInit {
       `[PERF] queue_item_start id=${item.id} mode=${mode} city=${item.city}`,
     );
     try {
+      if (item.content_id) {
+        await this.queue.markDone(item.id, item.content_id, item.claim_token!);
+        return;
+      }
+
       const city = item.city;
       if (!city) throw new Error('Job de pagina sem cidade.');
       const service = await this.services.findById(item.service_id);
@@ -157,7 +170,7 @@ export class QueueWorker implements OnModuleInit {
       // A published page is already the final result for this locality.
       // Keep it intact if the city is accidentally queued again.
       const published = existing.find(
-        (content) => content.status === 'published',
+        (content) => !content.is_template && content.status === 'published',
       );
       if (published && !item.payload?.recreate) {
         await this.queue.markDone(item.id, published.id, item.claim_token!);
@@ -176,17 +189,6 @@ export class QueueWorker implements OnModuleInit {
           ),
         ),
       );
-
-      if (!(await this.queue.heartbeat(item.id, item.claim_token!))) {
-        throw new Error('O job foi retomado por outro worker antes de concluir.');
-      }
-
-      for (const old of existing) {
-        await this.contents.forceDelete(old.id);
-        this.logger.log(
-          `Deleted old content ${old.id} for ${city} (status: ${old.status})`,
-        );
-      }
 
       await this.queue.markDone(item.id, content.id, item.claim_token!);
       this.logger.log(
@@ -221,7 +223,7 @@ export class QueueWorker implements OnModuleInit {
         hybridState: item.hybrid_state ?? undefined,
         checkpoint:
           mode === 'hybrid'
-            ? (state) => this.queue.saveHybridState(item.id, state)
+            ? (state) => this.queue.saveHybridState(item.id, item.claim_token!, state)
             : undefined,
       });
     }

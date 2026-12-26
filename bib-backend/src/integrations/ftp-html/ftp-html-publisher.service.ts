@@ -4,8 +4,8 @@ import * as path from 'path/posix';
 import { Content } from '../../contents/contents.service';
 import { ContentPublisher, PublishOptions } from '../../publishing/content-publisher';
 import { ContentsService } from '../../contents/contents.service';
-import { SupabaseService } from '../../common/supabase.service';
-import { DbResult } from '../../common/supabase.types';
+import { DatabaseService } from '../../common/database.service';
+import { DbResult } from '../../common/database.types';
 import { BasicFtpRemoteFileClientFactory } from './basic-ftp-remote-file.client';
 import { FtpSiteConfigsService } from './ftp-site-configs.service';
 import { RemoteFileClient } from './remote-file-client';
@@ -56,7 +56,7 @@ export class FtpHtmlPublisherService implements ContentPublisher {
 
   constructor(
     private readonly contents: ContentsService,
-    private readonly supabase: SupabaseService,
+    private readonly supabase: DatabaseService,
     private readonly ftpConfigs: FtpSiteConfigsService,
     private readonly ftpClientFactory: BasicFtpRemoteFileClientFactory,
     private readonly renderer: FtpHtmlDocumentRenderer,

@@ -5,8 +5,8 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { extname } from 'path';
-import { SupabaseService } from '../common/supabase.service';
-import { DbCountResult, DbError, DbResult } from '../common/supabase.types';
+import { DatabaseService } from '../common/database.service';
+import { DbCountResult, DbError, DbResult } from '../common/database.types';
 import { slugify } from '../common/slug';
 import { UpdateMediaDto } from './dto/update-media.dto';
 
@@ -65,7 +65,7 @@ interface UploadedImageFile {
 
 @Injectable()
 export class MediaService {
-  constructor(private readonly supabase: SupabaseService) {}
+  constructor(private readonly supabase: DatabaseService) {}
 
   async uploadImage(input: {
     file: UploadedImageFile;

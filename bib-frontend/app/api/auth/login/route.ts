@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createSessionToken, validateCredentials, SESSION_COOKIE } from '@/lib/auth';
 
 const COOKIE_MAX_AGE = 7 * 24 * 60 * 60; // 7 days in seconds
-const IS_PROD = process.env.NODE_ENV === 'production';
+const IS_PROD = process.env.AUTH_COOKIE_SECURE !== 'false';
 
 export async function POST(request: NextRequest) {
   try {

@@ -47,7 +47,7 @@ add_action('rest_api_init', function () {
 });
 
 function bib_authenticate(WP_REST_Request $request): bool {
-    $secret = defined('BIB_SECRET') ? BIB_SECRET : '';
+    $secret = get_option('landro_pseo_local_secret', '') ?: (defined('BIB_SECRET') ? BIB_SECRET : '');
     if (empty($secret)) {
         return false;
     }

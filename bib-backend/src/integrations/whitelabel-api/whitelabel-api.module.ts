@@ -9,7 +9,7 @@ import { WhitelabelApiController } from './whitelabel-api.controller';
 import { WhitelabelContentService } from './whitelabel-content.service';
 import { WhitelabelPublisherService } from './whitelabel-publisher.service';
 import { PromptContextModule } from '../../prompt-context/prompt-context.module';
-import { SupabaseModule } from '../../common/supabase.module';
+import { DatabaseModule } from '../../common/database.module';
 import { ExternalLinkResearchService } from './external-link-research.service';
 
 @Module({
@@ -20,7 +20,7 @@ import { ExternalLinkResearchService } from './external-link-research.service';
     forwardRef(() => ServicesModule),
     SitesModule,
     PromptContextModule,
-    SupabaseModule,
+    DatabaseModule,
   ],
   controllers: [WhitelabelApiController],
   providers: [

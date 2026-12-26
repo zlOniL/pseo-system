@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { SupabaseService } from '../../common/supabase.service';
-import { DbResult } from '../../common/supabase.types';
+import { DatabaseService } from '../../common/database.service';
+import { DbResult } from '../../common/database.types';
 import { Service } from '../../services/services.service';
 import { slugify } from '../../common/slug';
 import { normalizeRemotePath } from './ftp-path';
@@ -49,7 +49,7 @@ export interface ComposedFtpHtml {
 @Injectable()
 export class FtpHtmlContentService {
   constructor(
-    private readonly supabase: SupabaseService,
+    private readonly supabase: DatabaseService,
     private readonly ftpConfigs: FtpSiteConfigsService,
     private readonly renderer: FtpHtmlDocumentRenderer,
   ) {}

@@ -10,6 +10,7 @@ import {
 } from './remote-file-client';
 import { FtpSiteConfigRow } from './ftp-site-configs.service';
 import { normalizeFtpRoot, remoteDirname, resolveFtpPath } from './ftp-path';
+import { LocalFileClient } from './local-file.client';
 
 type BasicFtpClient = Pick<
   Client,
@@ -29,6 +30,7 @@ export type BasicFtpClientFactory = () => BasicFtpClient;
 @Injectable()
 export class BasicFtpRemoteFileClientFactory {
   create(config: FtpSiteConfigRow, password: string): RemoteFileClient {
+    if (process.env.LOCAL_MODE === 'true') return new LocalFileClient(config);
     return new BasicFtpRemoteFileClient(config, password);
   }
 }

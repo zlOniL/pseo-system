@@ -3,14 +3,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseService } from '../common/supabase.service';
-import { DbError, DbResult } from '../common/supabase.types';
+import { DatabaseService } from '../common/database.service';
+import { DbError, DbResult } from '../common/database.types';
+import { queuedContent } from '../contents/queued-content';
 import { ServiceTemplate } from './service-templates.types';
 import type { WhitelabelGenerationIssue } from '../integrations/whitelabel-api/whitelabel.types';
 
 @Injectable()
 export class ServiceTemplatesService {
-  constructor(private readonly supabase: SupabaseService) {}
+  constructor(private readonly supabase: DatabaseService) {}
 
   async findByService(serviceId: string): Promise<ServiceTemplate[]> {
     const { data, error } = (await this.supabase
@@ -57,25 +58,30 @@ export class ServiceTemplatesService {
   ): Promise<ServiceTemplate> {
     const nextVersion = await this.nextVersion(serviceId);
 
-    const { data, error } = (await this.supabase
-      .getClient()
-      .from('service_templates')
-      .insert({
-        service_id: serviceId,
-        site_id: options?.siteId ?? null,
-        version: nextVersion,
-        html,
-        content_json: options?.contentJson ?? null,
-        output_format: options?.outputFormat ?? 'html',
-        base_city: baseCity,
-        images,
-        video_url: videoUrl,
-        is_main_page: isMainPage,
-        label: label ?? null,
-        generation_issues: options?.generationIssues ?? [],
-      })
-      .select()
-      .single()) as DbResult<ServiceTemplate>;
+    const row = {
+    service_id: serviceId,
+    site_id: options?.siteId ?? null,
+    version: nextVersion,
+    html,
+    content_json: options?.contentJson ?? null,
+    output_format: options?.outputFormat ?? 'html',
+    base_city: baseCity,
+    images,
+    video_url: videoUrl,
+    is_main_page: isMainPage,
+    label: label ?? null,
+    generation_issues: options?.generationIssues ?? [],
+    };
+    const client = this.supabase.getClient();
+    const claim = queuedContent.getStore();
+    const query = claim
+      ? client.rpc('save_queued_template', {
+          p_job_id: claim.jobId,
+          p_claim_token: claim.claimToken,
+          p_template: row,
+        })
+      : client.from('service_templates').insert(row).select();
+    const { data, error } = (await query.single()) as DbResult<ServiceTemplate>;
 
     if (error) this.throwFriendlyTemplateError(error);
     return data as ServiceTemplate;

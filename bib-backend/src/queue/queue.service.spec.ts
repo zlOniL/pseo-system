@@ -30,72 +30,40 @@ function createQueueService(
 }
 
 describe('QueueService', () => {
-  it('skips existing locality pages when enqueueing without recreation', async () => {
-    const serviceQuery = queryBuilder({
-      data: { site_id: 'site-1' },
-      error: null,
-    });
-    const cleanupQuery = queryBuilder({ data: null, error: null });
-    const activeQuery = queryBuilder({ data: [], error: null });
-    const insertQuery = queryBuilder({
-      data: [{ id: 'job-1', city: 'Porto' }],
-      error: null,
-    });
+  it('sends unique localities in input order to the atomic enqueue RPC', async () => {
+    const serviceQuery = queryBuilder({ data: { site_id: 'site-1' }, error: null });
+    const queued = [{ id: 'job-1', city: 'Porto' }];
     const client = {
-      from: jest
-        .fn()
-        .mockReturnValueOnce(serviceQuery)
-        .mockReturnValueOnce(cleanupQuery)
-        .mockReturnValueOnce(activeQuery)
-        .mockReturnValueOnce(insertQuery),
+      from: jest.fn().mockReturnValueOnce(serviceQuery),
+      rpc: jest.fn().mockResolvedValue({ data: queued, error: null }),
     };
     const contents = {
       findLatestMainPageByService: jest.fn().mockResolvedValue({ id: 'main-1' }),
-      findByServiceAndCities: jest.fn().mockResolvedValue([
-        { id: 'content-1', city: 'Alcântara', status: 'published' },
-      ]),
     };
     const service = createQueueService(
       { getClient: jest.fn().mockReturnValue(client) } as never,
       contents as never,
     );
 
-    const result = await service.enqueue('service-1', ['Alcântara', 'Porto']);
+    const result = await service.enqueue('service-1', ['Alcântara', 'Porto', ' Porto ']);
 
-    expect(result).toEqual([{ id: 'job-1', city: 'Porto' }]);
-    expect(contents.findByServiceAndCities).toHaveBeenCalledWith('service-1', [
-      'Alcântara',
-      'Porto',
-    ]);
-    expect(insertQuery.insert).toHaveBeenCalledWith([
-      expect.objectContaining({ city: 'Porto', payload: null }),
-    ]);
+    expect(result).toEqual(queued);
+    expect(client.rpc).toHaveBeenCalledWith('enqueue_locality_pages', {
+      p_rows: [
+        expect.objectContaining({ city: 'Alcântara', batch_position: 0, payload: null }),
+        expect.objectContaining({ city: 'Porto', batch_position: 1, payload: null }),
+      ],
+    });
   });
 
   it('marks explicitly recreated locality pages for the worker', async () => {
-    const serviceQuery = queryBuilder({
-      data: { site_id: 'site-1' },
-      error: null,
-    });
-    const cleanupQuery = queryBuilder({ data: null, error: null });
-    const activeQuery = queryBuilder({ data: [], error: null });
-    const insertQuery = queryBuilder({
-      data: [{ id: 'job-1', city: 'Alcântara' }],
-      error: null,
-    });
+    const serviceQuery = queryBuilder({ data: { site_id: 'site-1' }, error: null });
     const client = {
-      from: jest
-        .fn()
-        .mockReturnValueOnce(serviceQuery)
-        .mockReturnValueOnce(cleanupQuery)
-        .mockReturnValueOnce(activeQuery)
-        .mockReturnValueOnce(insertQuery),
+      from: jest.fn().mockReturnValueOnce(serviceQuery),
+      rpc: jest.fn().mockResolvedValue({ data: [], error: null }),
     };
     const contents = {
       findLatestMainPageByService: jest.fn().mockResolvedValue({ id: 'main-1' }),
-      findByServiceAndCities: jest.fn().mockResolvedValue([
-        { id: 'content-1', city: 'Alcântara', status: 'published' },
-      ]),
     };
     const service = createQueueService(
       { getClient: jest.fn().mockReturnValue(client) } as never,
@@ -106,12 +74,14 @@ describe('QueueService', () => {
       service.enqueue('service-1', ['Alcântara'], 'ai', undefined, 'recreate'),
     );
 
-    expect(insertQuery.insert).toHaveBeenCalledWith([
-      expect.objectContaining({
-        city: 'Alcântara',
-        payload: { recreate: true, ai_model: 'z-ai/glm-5.3-flash' },
-      }),
-    ]);
+    expect(client.rpc).toHaveBeenCalledWith('enqueue_locality_pages', {
+      p_rows: [
+        expect.objectContaining({
+          city: 'Alcântara',
+          payload: { recreate: true, ai_model: 'z-ai/glm-5.3-flash' },
+        }),
+      ],
+    });
   });
 
   it('splits bulk retries into URL-safe batches', async () => {
@@ -168,7 +138,7 @@ describe('QueueService', () => {
     });
   });
 
-  it('keeps active items at the top of the global queue', async () => {
+  it('shows active items first and orders pending items like the worker', async () => {
     const countQuery = queryBuilder({ count: 1, error: null });
     const dataQuery = queryBuilder({ data: [], error: null });
     const client = {
@@ -188,7 +158,11 @@ describe('QueueService', () => {
       ascending: false,
     });
     expect(dataQuery.order).toHaveBeenNthCalledWith(2, 'created_at', {
-      ascending: false,
+      ascending: true,
+    });
+    expect(dataQuery.order).toHaveBeenNthCalledWith(3, 'batch_position', {
+      ascending: true,
+      nullsFirst: false,
     });
   });
 

@@ -31,7 +31,7 @@ export class MediaController {
     FileFieldsInterceptor([
       { name: 'file', maxCount: 1 },
       { name: 'files', maxCount: 20 },
-    ]),
+    ], { limits: { fileSize: 100 * 1024 * 1024, files: 2, fields: 20 } }),
   )
   upload(
     @UploadedFiles()

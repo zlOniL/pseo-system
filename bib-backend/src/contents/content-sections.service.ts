@@ -4,8 +4,8 @@ import { isLocalityLinksHeading } from '../common/locality-backlinks-stripper';
 import type { WhitelabelContentJson } from '../integrations/whitelabel-api/whitelabel.types';
 import { AiService } from '../ai/ai.service';
 import { AiUsageService } from '../ai/ai-usage.service';
-import { SupabaseService } from '../common/supabase.service';
-import { DbError, DbResult } from '../common/supabase.types';
+import { DatabaseService } from '../common/database.service';
+import { DbError, DbResult } from '../common/database.types';
 import { ValidationService } from '../validation/validation.service';
 import { normalizeGeneratedHeadings } from '../common/heading-normalizer';
 import {
@@ -47,7 +47,7 @@ interface StoredContent {
 @Injectable()
 export class ContentSectionsService {
   constructor(
-    private readonly supabase: SupabaseService,
+    private readonly supabase: DatabaseService,
     private readonly ai: AiService,
     private readonly validation: ValidationService,
     private readonly localityLinks: LocalityLinksService,

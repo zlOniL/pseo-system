@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { AiService } from '../ai/ai.service';
-import { SupabaseService } from '../common/supabase.service';
+import { DatabaseService } from '../common/database.service';
 import { CitiesService } from '../cities/cities.service';
 import { ExternalLinkResearchService } from '../integrations/whitelabel-api/external-link-research.service';
 import {
@@ -72,7 +72,7 @@ export class HybridService {
     { until: number; value: Promise<VerifiedExternalReference[]> }
   >();
   constructor(
-    private readonly db: SupabaseService,
+    private readonly db: DatabaseService,
     private readonly ai: AiService,
     private readonly cities: CitiesService,
     private readonly links: ExternalLinkResearchService,

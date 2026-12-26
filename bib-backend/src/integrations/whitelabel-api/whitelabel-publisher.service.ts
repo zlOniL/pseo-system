@@ -38,7 +38,7 @@ export class WhitelabelPublisherService {
     const slug =
       content.external_slug ??
       buildExternalSlug(content.service, content.city || undefined);
-    const publicUrl = `https://${this.sites.normalizeDomain(site.domain)}/${slug}`;
+    const publicUrl = `${process.env.LOCAL_MODE === 'true' ? 'http' : 'https'}://${this.sites.normalizeDomain(site.domain)}/${slug}`;
     const city = content.city ?? '';
     const title = buildLocalKeyword(content.service, city || undefined);
 

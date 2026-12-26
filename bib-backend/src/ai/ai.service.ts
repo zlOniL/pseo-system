@@ -1,3 +1,4 @@
+import { queuedContent } from '../contents/queued-content';
 import {
   BadRequestException,
   Injectable,
@@ -284,9 +285,11 @@ export class AiService {
       let response: Response;
       try {
         await this.usage?.reserveCurrentQueueCall?.();
+        const providerTimeout = AbortSignal.timeout(this.getRequestTimeoutMs());
+        const queueSignal = queuedContent.getStore()?.signal;
         response = await fetch(url, {
           ...init,
-          signal: AbortSignal.timeout(this.getRequestTimeoutMs()),
+          signal: queueSignal ? AbortSignal.any([providerTimeout, queueSignal]) : providerTimeout,
         });
         const body = await response.text();
         this.logger.log(

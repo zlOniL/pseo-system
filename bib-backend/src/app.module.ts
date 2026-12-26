@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { SupabaseModule } from './common/supabase.module';
+import { DatabaseModule } from './common/database.module';
 import { AiModule } from './ai/ai.module';
 import { ValidationModule } from './validation/validation.module';
 import { ContentsModule } from './contents/contents.module';
@@ -17,7 +17,7 @@ import { MediaModule } from './media/media.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    SupabaseModule,
+    DatabaseModule,
     CitiesModule,
     AiModule,
     ValidationModule,

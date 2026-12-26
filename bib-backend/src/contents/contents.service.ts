@@ -4,11 +4,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseService } from '../common/supabase.service';
-import { DbCountResult, DbError, DbResult } from '../common/supabase.types';
+import { DatabaseService } from '../common/database.service';
+import { DbCountResult, DbError, DbResult } from '../common/database.types';
 import { ValidationResult } from '../validation/validation.types';
 import { GenerateDto } from '../generation/dto/generate.dto';
 import { ListContentsDto } from './dto/list-contents.dto';
+import { queuedContent } from './queued-content';
 
 export interface Content {
   hybrid_manifest?: HybridManifest | null;
@@ -95,7 +96,7 @@ const SUPABASE_IN_CHUNK_SIZE = 25;
 export class ContentsService {
   private readonly listCache = new Map<string, CacheEntry>();
 
-  constructor(private readonly supabase: SupabaseService) {}
+  constructor(private readonly supabase: DatabaseService) {}
 
   private buildCacheKey(dto: ListContentsDto): string {
     return `${dto.site_id ?? ''}|${dto.status ?? ''}|${dto.service ?? ''}|${dto.service_id ?? ''}|${dto.city ?? ''}|${dto.cities ?? ''}|${dto.from ?? ''}|${dto.to ?? ''}|${dto.exclude_templates ?? false}|${dto.limit ?? DEFAULT_LIMIT}`;
@@ -151,51 +152,56 @@ export class ContentsService {
     generationMode: 'ai' | 'template' | 'library' | 'hybrid' = 'ai',
     options: SaveContentOptions = {},
   ): Promise<Content> {
-    const { data, error } = (await this.supabase
-      .getClient()
-      .from('contents')
-      .insert({
-        ...(options.hybrid_manifest
-          ? { hybrid_manifest: options.hybrid_manifest }
-          : {}),
-        main_keyword: input.main_keyword,
-        site_id: input.site_id ?? null,
-        service: input.service,
-        city: input.city ?? '',
-        neighborhood: input.neighborhood ?? null,
-        html,
-        score: validation.score,
-        score_issues: validation.issues,
-        status: 'draft',
-        video_url: input.video_url ?? null,
-        images: input.images ?? null,
-        related_services: input.related_services ?? null,
-        meta_description: metaDescription ?? null,
-        service_id: input.service_id ?? null,
-        generation_mode: generationMode,
-        wordpress_category: input.wordpress_category ?? null,
-        output_format: input.output_format ?? 'html',
-        content_json: input.content_json ?? null,
-        external_page_type: input.external_page_type ?? null,
-        external_slug: input.external_slug ?? null,
-        ...(options.ftp_remote_page_id !== undefined && {
-          ftp_remote_page_id: options.ftp_remote_page_id,
-        }),
-        ...(options.render_mode !== undefined && {
-          render_mode: options.render_mode,
-        }),
-        ...(options.deployment_status !== undefined && {
-          deployment_status: options.deployment_status,
-        }),
-        ...(options.external_page_url !== undefined && {
-          external_page_url: options.external_page_url,
-        }),
-        ...(options.isTemplate !== undefined && {
-          is_template: options.isTemplate,
-        }),
-      })
-      .select()
-      .single()) as DbResult<Content>;
+    const row = {
+    ...(options.hybrid_manifest
+      ? { hybrid_manifest: options.hybrid_manifest }
+      : {}),
+    main_keyword: input.main_keyword,
+    site_id: input.site_id ?? null,
+    service: input.service,
+    city: input.city ?? '',
+    neighborhood: input.neighborhood ?? null,
+    html,
+    score: validation.score,
+    score_issues: validation.issues,
+    status: 'draft',
+    video_url: input.video_url ?? null,
+    images: input.images ?? null,
+    related_services: input.related_services ?? null,
+    meta_description: metaDescription ?? null,
+    service_id: input.service_id ?? null,
+    generation_mode: generationMode,
+    wordpress_category: input.wordpress_category ?? null,
+    output_format: input.output_format ?? 'html',
+    content_json: input.content_json ?? null,
+    external_page_type: input.external_page_type ?? null,
+    external_slug: input.external_slug ?? null,
+    ...(options.ftp_remote_page_id !== undefined && {
+      ftp_remote_page_id: options.ftp_remote_page_id,
+    }),
+    ...(options.render_mode !== undefined && {
+      render_mode: options.render_mode,
+    }),
+    ...(options.deployment_status !== undefined && {
+      deployment_status: options.deployment_status,
+    }),
+    ...(options.external_page_url !== undefined && {
+      external_page_url: options.external_page_url,
+    }),
+    ...(options.isTemplate !== undefined && {
+      is_template: options.isTemplate,
+    }),
+    };
+    const client = this.supabase.getClient();
+    const claim = queuedContent.getStore();
+    const query = claim
+      ? client.rpc('save_queued_content', {
+          p_job_id: claim.jobId,
+          p_claim_token: claim.claimToken,
+          p_content: row,
+        })
+      : client.from('contents').insert(row).select();
+    const { data, error } = (await query.single()) as DbResult<Content>;
 
     if (error) this.throwFriendlyContentError(error);
     this.invalidateCache();
@@ -472,6 +478,7 @@ export class ContentsService {
       .from('contents')
       .select('id, city, status')
       .eq('service_id', serviceId)
+      .eq('is_template', false)
       .in('city', cities)) as DbResult<
       Array<Pick<Content, 'id' | 'city' | 'status'>>
     >;

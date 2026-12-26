@@ -4,8 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createHash } from 'crypto';
-import { SupabaseService } from '../../common/supabase.service';
-import { DbResult } from '../../common/supabase.types';
+import { DatabaseService } from '../../common/database.service';
+import { DbResult } from '../../common/database.types';
 import type { Service } from '../../services/services.service';
 import { BasicFtpRemoteFileClientFactory } from './basic-ftp-remote-file.client';
 import { FtpSiteConfigsService } from './ftp-site-configs.service';
@@ -85,7 +85,7 @@ export interface FtpCookieBannerCheck {
 @Injectable()
 export class FtpHtmlImportService {
   constructor(
-    private readonly supabase: SupabaseService,
+    private readonly supabase: DatabaseService,
     private readonly ftpConfigs: FtpSiteConfigsService,
     private readonly ftpClientFactory: BasicFtpRemoteFileClientFactory,
   ) {}

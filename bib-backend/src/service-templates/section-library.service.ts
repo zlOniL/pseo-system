@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { SupabaseService } from '../common/supabase.service';
-import { DbError, DbResult } from '../common/supabase.types';
+import { DatabaseService } from '../common/database.service';
+import { DbError, DbResult } from '../common/database.types';
 import {
   SectionKey,
   SectionLibraryRow,
@@ -11,7 +11,7 @@ import {
 
 @Injectable()
 export class SectionLibraryService {
-  constructor(private readonly supabase: SupabaseService) {}
+  constructor(private readonly supabase: DatabaseService) {}
 
   async saveAll(
     serviceId: string,

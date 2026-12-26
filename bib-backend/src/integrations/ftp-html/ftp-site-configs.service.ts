@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
-import { SupabaseService } from '../../common/supabase.service';
-import { DbError, DbResult } from '../../common/supabase.types';
+import { DatabaseService } from '../../common/database.service';
+import { DbError, DbResult } from '../../common/database.types';
 import { UpsertFtpSiteConfigDto } from './dto/upsert-ftp-site-config.dto';
 import { BasicFtpRemoteFileClientFactory } from './basic-ftp-remote-file.client';
 import { ConnectionResult } from './remote-file-client';
@@ -30,7 +30,7 @@ export type PublicFtpSiteConfig = Omit<FtpSiteConfigRow, 'password_encrypted'> &
 @Injectable()
 export class FtpSiteConfigsService {
   constructor(
-    private readonly supabase: SupabaseService,
+    private readonly supabase: DatabaseService,
     private readonly ftpClientFactory: BasicFtpRemoteFileClientFactory,
   ) {}
 
@@ -95,6 +95,7 @@ export class FtpSiteConfigsService {
 
   async getPassword(siteId: string): Promise<string> {
     const config = await this.findRawBySiteId(siteId);
+    if (process.env.LOCAL_MODE === 'true' && config?.host === 'local-filesystem') return '';
     if (!config?.password_encrypted) {
       throw new NotFoundException('Senha FTP nao configurada.');
     }

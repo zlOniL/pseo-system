@@ -7,8 +7,8 @@ import {
 } from '../common/locality-links';
 import { ValidationService } from '../validation/validation.service';
 import type { WhitelabelContentJson } from '../integrations/whitelabel-api/whitelabel.types';
-import { SupabaseService } from '../common/supabase.service';
-import type { DbResult } from '../common/supabase.types';
+import { DatabaseService } from '../common/database.service';
+import type { DbResult } from '../common/database.types';
 
 @Injectable()
 export class ContentLocalityLinksService {
@@ -16,7 +16,7 @@ export class ContentLocalityLinksService {
     private readonly contents: ContentsService,
     private readonly localityLinks: LocalityLinksService,
     private readonly validation: ValidationService,
-    private readonly supabase: SupabaseService,
+    private readonly supabase: DatabaseService,
   ) {}
 
   async preview(id: string) {

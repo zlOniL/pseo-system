@@ -32,7 +32,9 @@ import {
 } from './types';
 import type { OpenRouterCredits } from './openrouter-credits';
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+const BASE_URL = typeof window === 'undefined'
+  ? (process.env.INTERNAL_API_URL ?? 'http://pseo-backend:3001')
+  : '/api/backend';
 export const AI_MODEL_STORAGE_KEY = 'bib-selected-ai-model';
 
 async function errorMessage(res: Response): Promise<string> {
@@ -60,6 +62,8 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const headers = new Headers(options?.headers);
+  if (typeof window === 'undefined' && process.env.BACKEND_PROXY_TOKEN)
+    headers.set('X-Backend-Token', process.env.BACKEND_PROXY_TOKEN);
   headers.set('Content-Type', 'application/json');
   if (typeof window !== 'undefined' && path !== '/ai/models') {
     const selectedModel = window.localStorage.getItem(AI_MODEL_STORAGE_KEY);

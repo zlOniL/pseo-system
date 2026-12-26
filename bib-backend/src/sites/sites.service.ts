@@ -3,8 +3,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SupabaseService } from '../common/supabase.service';
-import { DbError, DbResult } from '../common/supabase.types';
+import { DatabaseService } from '../common/database.service';
+import { DbError, DbResult } from '../common/database.types';
 import { CreateSiteDto, IntegrationType } from './dto/create-site.dto';
 import { UpdateSiteDto } from './dto/update-site.dto';
 
@@ -38,7 +38,7 @@ interface FtpPublicBaseRow {
 
 @Injectable()
 export class SitesService {
-  constructor(private readonly supabase: SupabaseService) {}
+  constructor(private readonly supabase: DatabaseService) {}
 
   toPublic(site: Site): PublicSite {
     const { api_token, wordpress_secret, ...rest } = site;
@@ -59,12 +59,22 @@ export class SitesService {
 
   apiBase(site: Site): string {
     const domain = this.normalizeDomain(site.domain);
-    return `https://${domain}/api`;
+    this.assertLocalDestination(domain);
+    return `${process.env.LOCAL_MODE === 'true' ? 'http' : 'https'}://${domain}/api`;
+  }
+
+  private assertLocalDestination(domain: string): void {
+    if (process.env.LOCAL_MODE === 'true' && !domain.endsWith('.localhost'))
+      throw new BadRequestException('Este site nao tem destino local integrado.');
   }
 
   wordpressBase(site: Site): string {
+    this.assertLocalDestination(this.normalizeDomain(site.domain));
     const explicit = site.wordpress_base_url?.trim();
-    if (explicit) return explicit.replace(/\/$/, '');
+    if (explicit) {
+      this.assertLocalDestination(this.normalizeDomain(explicit));
+      return explicit.replace(/\/$/, '');
+    }
 
     const legacy = process.env.WP_BASE_URL?.trim();
     if (legacy && this.isLegacyWordPressSite(site))
