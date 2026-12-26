@@ -12,6 +12,7 @@ import { ServiceTemplatesController } from '../service-templates/service-templat
 import { AiUsageService } from '../ai/ai-usage.service';
 import { aiModelSelection } from '../ai/ai-model-selection';
 import { queuedContent } from '../contents/queued-content';
+import { deploymentPaused } from '../common/deployment-control';
 
 const POLL_MS = 15_000;
 const HEARTBEAT_MS = 15_000;
@@ -38,7 +39,7 @@ export class QueueWorker implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    if (!this.isEnabled()) {
+    if (process.env.QUEUE_WORKER_ENABLED === 'false') {
       this.logger.log('Queue worker disabled by QUEUE_WORKER_ENABLED.');
       return;
     }
@@ -57,7 +58,7 @@ export class QueueWorker implements OnModuleInit, OnModuleDestroy {
     if (!this.isEnabled() || this.isRunning || this.stopping) return;
     this.isRunning = true;
     try {
-      while (!this.stopping) {
+      while (!this.stopping && this.isEnabled()) {
         const item = await this.queue.pickAndClaim();
         if (!item) break;
         await this.runClaim(item);
@@ -259,7 +260,7 @@ export class QueueWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   private isEnabled(): boolean {
-    return process.env.QUEUE_WORKER_ENABLED !== 'false';
+    return process.env.QUEUE_WORKER_ENABLED !== 'false' && !deploymentPaused();
   }
 
   private userFacingError(err: unknown): string {
