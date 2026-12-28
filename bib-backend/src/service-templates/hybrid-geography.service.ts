@@ -19,6 +19,8 @@ const AMBIGUOUS = new Set([
   'parede',
   'rana',
   'povos',
+  'real',
+  'guia',
 ]);
 const DEMONYMS =
   /\b(?:lisboetas?|lisboenses?|portuenses?|bracarenses?|algarvios?|sintrenses?|cascalenses?|oeirenses?|amadorenses?|loureenses?)\b/giu;
@@ -108,12 +110,13 @@ export class HybridGeographyService {
     validateSlotValues(dirty, parsed);
     const result = { ...values, ...(parsed as Record<string, string>) };
     for (const slot of dirty) {
-      if (
-        this.foreignNames(result[slot.id], city).length ||
-        result[slot.id].match(DEMONYMS)
-      )
+      const remaining = [
+        ...this.foreignNames(result[slot.id], city),
+        ...(result[slot.id].match(DEMONYMS) ?? []),
+      ];
+      if (remaining.length)
         throw new BadRequestException(
-          'Híbrido: referências geográficas incompatíveis após adaptação. Reveja o template.',
+          `Híbrido: referências geográficas incompatíveis após adaptação (${remaining.join(', ')}). Reveja o template.`,
         );
     }
     return result;

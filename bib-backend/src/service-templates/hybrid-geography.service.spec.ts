@@ -23,7 +23,7 @@ describe('hybrid template geography', () => {
       region: 'Oeiras',
       cities: ['Oeiras', 'Algés', 'Carnaxide', 'Porto Salvo'],
     },
-    { region: 'Porto', cities: ['Porto'] },
+    { region: 'Porto', cities: ['Porto', 'Real', 'Guia'] },
   ];
   function setup() {
     const ai = {
@@ -67,6 +67,7 @@ describe('hybrid template geography', () => {
     expect(ai.generateText).not.toHaveBeenCalled();
     expect(geo.foreignNames('Benfica e Belém', 'Lisboa')).toEqual([]);
     expect(geo.foreignNames('Porto Salvo', 'Oeiras')).toEqual([]);
+    expect(geo.foreignNames('A causa real. A equipa irá guiá-lo.', 'Oeiras')).toEqual([]);
   });
   it('rejects foreign names returned by AI and unknown fields', async () => {
     const { geo, ai } = setup();
