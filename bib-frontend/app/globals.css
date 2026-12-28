@@ -6,15 +6,6 @@
   color-scheme: light; /* ferramenta interna — sem dark mode */
 }
 
-/* TEMPORARY: visual test of the server-test deployment pipeline. */
-html,
-body,
-body .bg-white,
-body .bg-gray-50,
-body .bib-page {
-  background-color: #00ff00 !important;
-}
-
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
