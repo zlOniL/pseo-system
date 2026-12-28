@@ -1,5 +1,6 @@
 import { AiModule } from '../ai/ai.module';
 import { HybridService } from './hybrid.service';
+import { HybridGeographyService } from './hybrid-geography.service';
 import { Module } from '@nestjs/common';
 import { LocalityLinksModule } from '../cities/locality-links.module';
 import { ServiceTemplatesService } from './service-templates.service';
@@ -29,6 +30,7 @@ import { FtpHtmlModule } from '../integrations/ftp-html/ftp-html.module';
     FtpHtmlModule,
   ],
   providers: [
+    HybridGeographyService,
     HybridService,
     ServiceTemplatesService,
     SectionLibraryService,

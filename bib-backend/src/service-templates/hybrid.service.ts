@@ -9,6 +9,7 @@ import {
 import { slotDocument, sourceHash, validateSlotValues } from './hybrid-slots';
 import { stripHtmlDocumentShell } from './html-section-parser';
 import { formatLocationPhrase } from '../common/location-preposition';
+import { HybridGeographyService } from './hybrid-geography.service';
 
 type PreparedRow = SectionLibraryRow;
 export interface HybridSelection {
@@ -20,6 +21,7 @@ export interface HybridSelection {
   value?: unknown;
 }
 export interface HybridManifest {
+  geography_revision?: number;
   city: string;
   sections: HybridSelection[];
   warnings?: string[];
@@ -36,7 +38,10 @@ function isLocalSection(sectionKey: SectionKey) {
 
 @Injectable()
 export class HybridService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly geography?: HybridGeographyService,
+  ) {}
 
   private source(row: PreparedRow) {
     return row.output_format === 'html' ? row.html : row.content_json;
@@ -118,6 +123,13 @@ export class HybridService {
         ? structuredClone(input.previous)
         : { city: input.city, sections: [] };
     const selected = new Map<SectionKey, PreparedRow>();
+    // Old checkpoints may already contain unadapted source neighbourhoods.
+    if (manifest.geography_revision !== 1) {
+      for (const section of manifest.sections) {
+        if (section.strategy === 'generic') delete section.value;
+      }
+    }
+    manifest.geography_revision = 1;
     for (const key of keys) {
       const saved = manifest.sections.find((s) => s.section_key === key);
       const candidates = all.filter((row) => row.section_key === key);
@@ -167,7 +179,7 @@ export class HybridService {
         continue;
       }
       const doc = slotDocument(this.fragment(row), input.format);
-      const values = Object.fromEntries(
+      let values = Object.fromEntries(
         Object.entries(config.values).map(([id, value]) => [
           id,
           value
@@ -175,6 +187,8 @@ export class HybridService {
             .replace(/\{\{CITY\}\}/g, input.city),
         ]),
       );
+      if (this.geography)
+        values = await this.geography.localize(doc.slots, values, input.city);
       try {
         validateSlotValues(
           doc.slots,
