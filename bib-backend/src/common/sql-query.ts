@@ -34,7 +34,13 @@ export class SqlQuery implements PromiseLike<any> {
     this.fields = fields === '*' ? '*' : fields.split(',').map(x => quoteIdentifier(x.trim())).join(',');
     this.exactCount = options?.count === 'exact'; this.head = options?.head ?? false; return this;
   }
-  eq(key: string, value: unknown): this { this.predicates.push(`${quoteIdentifier(key)} = ${this.param(value)}`); return this; }
+  eq(key: string, value: unknown): this {
+    const json = /^([a-z_][a-z0-9_]*)->>([a-z_][a-z0-9_]*)$/i.exec(key);
+    const column = json && JSON_FIELDS.has(json[1])
+      ? `${quoteIdentifier(json[1])}->>${this.param(json[2])}`
+      : quoteIdentifier(key);
+    this.predicates.push(`${column} = ${this.param(value)}`); return this;
+  }
   gte(key: string, value: unknown): this { this.predicates.push(`${quoteIdentifier(key)} >= ${this.param(value)}`); return this; }
   lte(key: string, value: unknown): this { this.predicates.push(`${quoteIdentifier(key)} <= ${this.param(value)}`); return this; }
   like(key: string, value: string): this { this.predicates.push(`${quoteIdentifier(key)} LIKE ${this.param(value)}`); return this; }

@@ -12,6 +12,16 @@ describe('PostgreSQL query adapter', () => {
     await query.select('id').eq('city',value).range(10,19);
     expect(pool.query).toHaveBeenCalledWith('SELECT "id" FROM pseo."contents" WHERE "city" = $1 LIMIT 10 OFFSET 10',[value]);
   });
+  it('supports the main-page JSON queue filter with bound key and value', async () => {
+    const {pool,query}=make();
+    await query.select('id').eq('payload->>is_main_page','true');
+    expect(pool.query).toHaveBeenCalledWith('SELECT "id" FROM pseo."contents" WHERE "payload"->>$1 = $2',['is_main_page','true']);
+  });
+  it('rejects SQL expressions disguised as JSON filter keys', () => {
+    const {pool,query}=make();
+    expect(()=>query.eq("payload->>x' OR true--",'true')).toThrow('Identificador');
+    expect(pool.query).not.toHaveBeenCalled();
+  });
   it('keeps update filters and JSON values in their correct parameter positions',async()=>{
     const {pool,query}=make();
     await query.update({images:['a.webp']}).eq('id','one').select('id').single();
