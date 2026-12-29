@@ -2,6 +2,82 @@ import { normalizeWhitelabelContentLinks } from './whitelabel-link-rules';
 import { WhitelabelContentJson } from './whitelabel.types';
 
 describe('normalizeWhitelabelContentLinks', () => {
+  it('limits destinations across hero, modules, lists and FAQs without removing text', () => {
+    const result = normalizeWhitelabelContentLinks(
+      {
+        hero: { intro: '<a href="/picheleiro">Picheleiro</a>' },
+        article: {
+          blocks: [
+            {
+              type: 'paragraph',
+              text: '<a href="https://site.pt/picheleiro/">Outro picheleiro</a> e <a href="https://marca.pt/guia">marca</a>',
+            },
+            {
+              type: 'list',
+              items: [
+                '<a href="/picheleiro#contacto"><strong>Ajuda</strong></a>',
+              ],
+            },
+            {
+              type: 'callout',
+              text: '<a href="https://marca.pt/guia#fonte">Mais marca</a>',
+            },
+            {
+              type: 'faq_list',
+              items: [
+                {
+                  question: 'Como?',
+                  answer:
+                    '<a href="/torneiras">Torneiras</a> e <a href="/picheleiro">picheleiro</a>',
+                },
+              ],
+            },
+          ],
+        },
+        faqs: [
+          {
+            question: 'Como?',
+            answer:
+              '<a href="/torneiras">Torneiras</a> e <a href="/picheleiro">picheleiro</a>',
+          },
+        ],
+      },
+      'site.pt',
+    );
+    expect(result.article.blocks[0].text).toBe(
+      'Outro picheleiro e <a href="https://marca.pt/guia" target="_blank" rel="noopener">marca</a>',
+    );
+    expect(result.article.blocks[1].items).toEqual(['<strong>Ajuda</strong>']);
+    expect(result.article.blocks[2].text).toBe('Mais marca');
+    const faq = (
+      result.article.blocks[3].items as Array<{ answer: string }>
+    )[0];
+    expect(faq.answer).toBe('<a href="/torneiras">Torneiras</a> e picheleiro');
+    expect(result.faqs?.[0].answer).toBe(faq.answer);
+    expect(normalizeWhitelabelContentLinks(result, 'site.pt')).toEqual(result);
+  });
+
+  it('keeps different external destinations and limits root-only FAQs', () => {
+    const result = normalizeWhitelabelContentLinks({
+      article: {
+        blocks: [
+          {
+            type: 'paragraph',
+            text: '<a href="https://a.pt/guia">A</a> <a href="https://b.pt/guia">B</a>',
+          },
+        ],
+      },
+      faqs: [
+        {
+          question: 'Fonte?',
+          answer: '<a href="https://a.pt/guia/">Fonte A</a>',
+        },
+      ],
+    });
+    expect(result.article.blocks[0].text).toContain('https://b.pt/guia');
+    expect(result.faqs?.[0].answer).toBe('Fonte A');
+  });
+
   it('keeps simple links only in API-supported text fields', () => {
     const contentJson: WhitelabelContentJson = {
       topbar: { left: ['<a href="https://example.pt">topo</a>'] },

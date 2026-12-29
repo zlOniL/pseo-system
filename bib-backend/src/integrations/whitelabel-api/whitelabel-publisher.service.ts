@@ -7,6 +7,8 @@ import { buildExternalSlug } from './whitelabel-json';
 import { WhitelabelPublishResult } from './whitelabel.types';
 import { applyCity } from '../../wordpress/seo-templates';
 import { buildLocalKeyword } from '../../common/location-preposition';
+import { normalizeWhitelabelContentLinks } from './whitelabel-link-rules';
+import type { WhitelabelContentJson } from './whitelabel.types';
 
 @Injectable()
 export class WhitelabelPublisherService {
@@ -70,7 +72,10 @@ export class WhitelabelPublisherService {
       seo_title: seoTitle,
       seo_description: seoDescription,
       content_json: this.withHeroTitle(
-        content.content_json,
+        normalizeWhitelabelContentLinks(
+          content.content_json as WhitelabelContentJson,
+          site.domain,
+        ),
         this.buildHeroTitle(title),
       ),
       related_pages_json: [],

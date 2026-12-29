@@ -8,12 +8,15 @@ export const WHITELABEL_INLINE_LINK_RULES = `Regras para links inline na API Whi
 - Usa links apenas nestes campos: content_json.hero.intro; article.blocks[].text quando type="paragraph"; article.blocks[].text quando type="callout"; article.blocks[].items[] quando type="list"; article.blocks[].items[].answer quando type="faq_list"; content_json.faqs[].answer.
 - Nao uses HTML nem links em headings/H2/H3/H4, hero.bullets, perguntas de FAQ, title, seo_title, seo_description, home_card_title, home_card_excerpt, textos de botoes ou labels.
 - O link deve ficar natural dentro da frase e o texto ancora deve descrever o destino.
-- Nao inserir links em excesso: usa poucos backlinks relevantes, naturais e distribuidos.
+- Cada servico complementar pode ter no maximo UM link em todo o conteudo da pagina, contando hero, todos os modulos e FAQs em conjunto. Nas restantes mencoes usa texto sem link.
+- A coluna lateral "Outros servicos" e gerada pelo site e deve manter uma referencia a cada servico complementar. Nao reproduzas essa lista nos modulos: o limite e um link no conteudo mais um na coluna lateral.
+- Cada URL externa pode aparecer como link apenas UMA vez em toda a pagina. Nao repetir o mesmo destino noutros modulos.
 - Nao inventes URLs. Usa URLs reais e verificaveis, preferencialmente oficiais.
 - Usa apenas tags simples como <a> e, quando fizer sentido, <strong>. Nao uses HTML complexo.`;
 
 export function normalizeWhitelabelContentLinks(
   contentJson: WhitelabelContentJson,
+  siteDomain?: string,
 ): WhitelabelContentJson {
   const hero = normalizeHero(contentJson.hero);
   const articleBlocks = contentJson.article.blocks.map(normalizeArticleBlock);
@@ -22,11 +25,93 @@ export function normalizeWhitelabelContentLinks(
     answer: normalizeAllowedInlineHtml(faq.answer),
   }));
 
+  return limitWhitelabelContentLinks(
+    {
+      topbar: stripHtmlDeep(
+        contentJson.topbar,
+      ) as WhitelabelContentJson['topbar'],
+      hero,
+      form: stripHtmlDeep(contentJson.form) as WhitelabelContentJson['form'],
+      article: { blocks: articleBlocks },
+      ...(faqs ? { faqs } : {}),
+    },
+    siteDomain,
+  );
+}
+
+/** One visible content link per destination; the sidebar is rendered separately. */
+export function limitWhitelabelContentLinks(
+  contentJson: WhitelabelContentJson,
+  siteDomain?: string,
+): WhitelabelContentJson {
+  const seen = new Set<string>();
+  const base = siteDomain
+    ? `https://${siteDomain.replace(/^https?:\/\//i, '').replace(/\/+$/, '')}`
+    : 'https://whitelabel.invalid';
+  const inline = (value: string): string =>
+    value.replace(
+      /<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi,
+      (anchor, attrs: string, text: string) => {
+        const href = getAttribute(attrs, 'href');
+        if (!href) return text;
+        let key: string;
+        try {
+          const url = new URL(href.replace(/&amp;/gi, '&'), base);
+          const path = url.pathname.replace(/\/+$/, '') || '/';
+          key = `${url.host.toLowerCase()}${path}${url.search}`;
+        } catch {
+          return text;
+        }
+        if (seen.has(key)) return text;
+        seen.add(key);
+        return anchor as string;
+      },
+    );
+  const hero = contentJson.hero && {
+    ...contentJson.hero,
+    ...(typeof contentJson.hero.intro === 'string'
+      ? { intro: inline(contentJson.hero.intro) }
+      : {}),
+  };
+  const faqAnswers = new Map<string, string>();
+  const blocks = contentJson.article.blocks.map((block) => {
+    if (
+      ['paragraph', 'callout'].includes(String(block.type)) &&
+      typeof block.text === 'string'
+    ) {
+      return { ...block, text: inline(block.text) };
+    }
+    if (block.type === 'list' && Array.isArray(block.items)) {
+      return {
+        ...block,
+        items: block.items.map((item: unknown) =>
+          typeof item === 'string' ? inline(item) : item,
+        ),
+      };
+    }
+    if (block.type === 'faq_list' && Array.isArray(block.items)) {
+      return {
+        ...block,
+        items: block.items.map((item: Record<string, unknown>) => {
+          if (!item || typeof item.answer !== 'string') return item;
+          const answer = inline(item.answer);
+          if (typeof item.question === 'string')
+            faqAnswers.set(item.question, answer);
+          return { ...item, answer };
+        }),
+      };
+    }
+    return block;
+  });
+  const faqs = contentJson.faqs?.map((faq) => ({
+    ...faq,
+    // Root FAQs mirror the article for schema; they are not another visible link.
+    answer: faqAnswers.get(faq.question) ?? inline(faq.answer),
+  }));
   return {
-    topbar: stripHtmlDeep(contentJson.topbar) as WhitelabelContentJson['topbar'],
+    ...contentJson,
     hero,
-    form: stripHtmlDeep(contentJson.form) as WhitelabelContentJson['form'],
-    article: { blocks: articleBlocks },
+    article: { ...contentJson.article, blocks },
     ...(faqs ? { faqs } : {}),
   };
 }
@@ -108,7 +193,10 @@ function stripHtmlDeep(value: unknown): unknown {
 }
 
 function stripInlineHtml(value: string): string {
-  return value.replace(/<[^>]*>/g, '').replace(/\s{2,}/g, ' ').trim();
+  return value
+    .replace(/<[^>]*>/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 }
 
 function normalizeAllowedInlineHtml(value: string): string {
@@ -133,7 +221,10 @@ function normalizeAllowedInlineHtml(value: string): string {
 }
 
 function getAttribute(attrs: string, name: string): string | null {
-  const pattern = new RegExp(`${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i');
+  const pattern = new RegExp(
+    `${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,
+    'i',
+  );
   const match = attrs.match(pattern);
   return match?.[1] ?? match?.[2] ?? match?.[3] ?? null;
 }
