@@ -42,6 +42,11 @@ export class HybridGeographyService {
       .find((r) => normalize(r.region) === target);
     const allowed = new Set([target, ...(region?.cities ?? []).map(normalize)]);
     let normalized = normalize(text);
+    // Ordinary expressions, not references to the localities Socorro and Pena.
+    // Mask only the expressions so genuine place names remain detectable.
+    normalized = normalized
+      .replace(/\bpronto[\s\-\u2010-\u2015\u2212]+socorro\b/gu, ' ')
+      .replace(/\bvale\s+a\s+pena\b/gu, ' ');
     // Avoid treating Porto inside the allowed locality Porto Salvo as another city.
     for (const name of [...allowed].sort((a, b) => b.length - a.length)) {
       normalized = normalized.replace(

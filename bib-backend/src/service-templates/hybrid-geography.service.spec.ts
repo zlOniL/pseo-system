@@ -17,6 +17,8 @@ describe('hybrid template geography', () => {
         'Belém',
         'Parque das Nações',
         'Ajuda',
+        'Socorro',
+        'Pena',
       ],
     },
     {
@@ -80,6 +82,28 @@ describe('hybrid template geography', () => {
     await expect(
       geo.localize(slots, { s0: 'Benfica' }, 'Oeiras'),
     ).rejects.toThrow('campos');
+  });
+  it('does not spend AI calls on pronto-socorro or vale a pena', async () => {
+    const { geo, ai } = setup();
+    for (const text of [
+      'Uma equipa de pronto-socorro. Quando vale a pena reparar?',
+      'Pronto‑socorro 24 horas: vale a pena reparar.',
+      'Pronto–socorro e pronto socorro. Vale a pena.',
+    ]) {
+      expect(geo.foreignNames(text, 'Porto')).toEqual([]);
+      expect(await geo.localize([{ id: 's0', kind: 'text', value: text }], { s0: text }, 'Porto')).toEqual({ s0: text });
+    }
+    expect(ai.generateText).not.toHaveBeenCalled();
+    expect(geo.foreignNames('Atendimento em Socorro e na Pena.', 'Porto')).toEqual(['Socorro', 'Pena']);
+  });
+  it('still detects wrong locations beside these expressions and accepts retained ordinary phrases', async () => {
+    const { geo, ai } = setup();
+    const text = 'Pronto-socorro em Benfica. Vale a pena reparar.';
+    expect(geo.foreignNames(text, 'Porto')).toEqual(['Benfica']);
+    ai.generateText.mockResolvedValueOnce('{"s0":"Pronto-socorro no Porto. Vale a pena reparar."}');
+    const result = await geo.localize([{ id: 's0', kind: 'text', value: text }], { s0: text }, 'Porto');
+    expect(result.s0).toContain('no Porto');
+    expect(ai.generateText).toHaveBeenCalledTimes(1);
   });
   it.each(['html', 'whitelabel_json'] as const)(
     'adapts %s and reuses safe checkpoints',
