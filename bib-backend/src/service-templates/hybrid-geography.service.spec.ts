@@ -116,6 +116,28 @@ describe('hybrid template geography', () => {
     await geo.localize([{ id: 's0', kind: 'text', value: 'Clientes portuenses.' }], { s0: 'Clientes portuenses.' }, 'Porto');
     expect(ai.generateText).not.toHaveBeenCalled();
   });
+  it('unwraps exact fields envelopes and rejects renamed, missing or extra IDs', async () => {
+    const { geo, ai } = setup();
+    const slots = [{ id: 's7', kind: 'text' as const, value: 'Benfica' }];
+    for (const response of [
+      { fields: { s7: 'Atendimento no Porto.' } },
+      { locality: 'Porto', fields: { s7: 'Atendimento no Porto.' } },
+    ]) {
+      ai.generateText.mockResolvedValueOnce(JSON.stringify(response));
+      await expect(geo.localize(slots, { s7: 'Benfica' }, 'Porto')).resolves.toEqual({ s7: 'Atendimento no Porto.' });
+    }
+    for (const response of [
+      { fields: { s0: 'Porto' } },
+      { fields: { s7: 'Porto', extra: 'Porto' } },
+      { locality: 'Lisboa', fields: { s7: 'Porto' } },
+      { fields: { s7: '' } },
+    ]) {
+      ai.generateText.mockResolvedValueOnce(JSON.stringify(response));
+      await expect(geo.localize(slots, { s7: 'Benfica' }, 'Porto')).rejects.toThrow('IDs esperados: s7');
+    }
+    expect(ai.generateText.mock.calls[0][0]).toContain('sem renumerar');
+    expect(JSON.parse(ai.generateText.mock.calls[0][1]).output_example).toEqual({ s7: 'Texto adaptado' });
+  });
   it.each(['html', 'whitelabel_json'] as const)(
     'adapts %s and reuses safe checkpoints',
     async (format) => {
