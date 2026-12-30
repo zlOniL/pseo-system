@@ -105,6 +105,17 @@ describe('hybrid template geography', () => {
     expect(result.s0).toContain('no Porto');
     expect(ai.generateText).toHaveBeenCalledTimes(1);
   });
+  it('accepts the destination demonym without accepting source-city demonyms', async () => {
+    const { geo, ai } = setup();
+    expect(geo.foreignDemonyms('Clientes portuenses e lisboetas.', 'Porto')).toEqual(['lisboetas']);
+    expect(geo.foreignDemonyms('Clientes lisboetas e portuenses.', 'Lisboa')).toEqual(['portuenses']);
+    const text = 'Preferida pelos lisboetas.';
+    ai.generateText.mockResolvedValueOnce('{"s0":"Preferida pelos portuenses."}');
+    await expect(geo.localize([{ id: 's0', kind: 'text', value: text }], { s0: text }, 'Porto')).resolves.toEqual({ s0: 'Preferida pelos portuenses.' });
+    ai.generateText.mockClear();
+    await geo.localize([{ id: 's0', kind: 'text', value: 'Clientes portuenses.' }], { s0: 'Clientes portuenses.' }, 'Porto');
+    expect(ai.generateText).not.toHaveBeenCalled();
+  });
   it.each(['html', 'whitelabel_json'] as const)(
     'adapts %s and reuses safe checkpoints',
     async (format) => {

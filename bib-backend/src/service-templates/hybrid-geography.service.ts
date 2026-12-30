@@ -35,6 +35,25 @@ export class HybridGeographyService {
     private readonly ai: AiService,
   ) {}
 
+  foreignDemonyms(text: string, city: string): string[] {
+    const target = normalize(city);
+    const region = this.cities.getAllRegions().find(r =>
+      normalize(r.region) === target || r.cities.some(name => normalize(name) === target));
+    const root = normalize(region?.region ?? city);
+    const local: Record<string, RegExp> = {
+      lisboa: /^(lisboetas?|lisboenses?)$/i,
+      porto: /^portuenses?$/i,
+      braga: /^bracarenses?$/i,
+      algarve: /^algarvios?$/i,
+      sintra: /^sintrenses?$/i,
+      cascais: /^cascalenses?$/i,
+      oeiras: /^oeirenses?$/i,
+      amadora: /^amadorenses?$/i,
+      loures: /^loureenses?$/i,
+    };
+    return (text.match(DEMONYMS) ?? []).filter(name => !local[root]?.test(name));
+  }
+
   foreignNames(text: string, city: string): string[] {
     const target = normalize(city);
     const region = this.cities
@@ -82,7 +101,7 @@ export class HybridGeographyService {
       (s) =>
         s.kind === 'text' &&
         (this.foreignNames(values[s.id], city).length ||
-          values[s.id].match(DEMONYMS)),
+          this.foreignDemonyms(values[s.id], city).length),
     );
     if (!dirty.length) return values;
     const response = await this.ai.generateText(
@@ -117,7 +136,7 @@ export class HybridGeographyService {
     for (const slot of dirty) {
       const remaining = [
         ...this.foreignNames(result[slot.id], city),
-        ...(result[slot.id].match(DEMONYMS) ?? []),
+        ...this.foreignDemonyms(result[slot.id], city),
       ];
       if (remaining.length)
         throw new BadRequestException(
